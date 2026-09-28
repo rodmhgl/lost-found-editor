@@ -1,0 +1,84 @@
+# Lost+Found Editor
+
+A free editor/controller for the Lost + Found stereo multi-effects pedal. The pedal only receives MIDI, so the editor holds its own belief about what the pedal is doing.
+
+## Pedal structure
+
+**Channel**:
+One of the pedal's two effect halves, Left or Right, each with its own Mode, TIME, MODIFY, ALT, footswitch and Hold.
+_Avoid_: Side, half, lane. Never shorten **MIDI channel** to "channel".
+
+**MIDI channel**:
+The MIDI channel (1–16) the pedal listens on; default 2.
+_Avoid_: channel (unqualified)
+
+**Mode**:
+One of six effect types, 1–6: Reverb, Pitch, Warp (left set), Delay, Synth, Bend (right set). A Channel's Mode is determined by its toggle position (1–3) and its Swap dip.
+_Avoid_: Family, algorithm, program
+
+**Variant**:
+A or B within a Mode. Not set independently: it is determined by the Channel's Modify value (below noon = A, above noon = B, noon = no effect).
+_Avoid_: Version, flavor
+
+**Effect**:
+One of the 12 Mode + Variant combinations, e.g. "2B Pitch Repeater". Determines what TIME, MODIFY, ALT and Hold mean.
+_Avoid_: Algorithm
+
+**Modify**:
+A bipolar knob per Channel that selects the Variant (which side of noon) and its amount (distance from noon).
+
+**Hold**:
+The Effect-specific secondary function engaged by holding a Channel's footswitch (Freeze, Pause, Infinite, etc.).
+
+**Hidden Options**:
+Settings reached on the pedal by holding both footswitches: ALT, Spill, EQ, Glue, Wet Volume, Spread.
+_Avoid_: Alt menu (that is only the MIDI command to enter the state)
+
+## Presets and pedal memory
+
+**Preset**:
+A named snapshot of pedal state kept in the editor's library.
+_Avoid_: Patch, program; never use for a pedal memory location
+
+**Library**:
+The user's collection of Presets, stored as files.
+
+**Slot**:
+One of the pedal's 122 numbered memory locations.
+_Avoid_: Preset (for pedal memory), bank position
+
+**Toggle Slots**:
+The Slots reachable from the pedal's physical preset toggle: Slot 1 = toggle right, Slot 2 = toggle left (Bank dip adds two more).
+_Avoid_: "Preset 1 / Preset 2" (the pedal's printed labels, reversed relative to Slot numbers)
+
+**Live**:
+The pedal following its physical knobs rather than a stored Slot.
+
+**Working State**:
+The single pedal state the editor is currently editing and sending; may be modified relative to the Preset it was recalled from.
+_Avoid_: Current preset, patch
+
+**Slot Map**:
+The editor's belief about what each Slot contains: a snapshot of the stored state plus a link to its source Preset. Never confirmed by the pedal.
+_Avoid_: Shadow map
+
+**Global Settings**:
+Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill, Clock Listen.
+
+**Performance Controls**:
+Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo.
+
+## Sync
+
+**Sync Status**:
+How far the editor trusts that its state matches the pedal: In Sync (after Send All or recalling a Slot the Slot Map knows), Possibly Stale (after launch, reconnect, or going Live), or Unknown (after a pedal Random trigger or recalling an unknown Slot).
+
+**Pass-through**:
+Forwarding MIDI received from another source (e.g. a DAW) to the pedal while updating the editor's state.
+
+**Send All**:
+Transmitting the editor's full state to the pedal, making Sync Status In Sync.
+
+**Virtual Pedal**:
+A simulated pedal inside the editor that decodes sent MIDI into pedal state, used in place of real hardware.
+_Avoid_: Mock pedal, emulator

@@ -1,0 +1,472 @@
+# Spec: Lost+Found MIDI Editor
+
+**Status:** Draft v3 (domain model settled, see CONTEXT.md and docs/adr/) · **Author:** Rod Stewart · **Date:** 2026-09-28
+**Audience:** Claude Code (implementation agent)
+
+---
+
+## 0. Read this first
+
+- **Goal:** A free, MIT-licensed editor/controller for the **Lost + Found** stereo multi-effects pedal, covering the **parity feature set** in §1 (what a complete editor for this pedal is expected to do). Features beyond it are listed in §10 and are not v1 work.
+- **Vocabulary:** Use the terms in `CONTEXT.md` exactly (Channel, MIDI channel, Mode, Variant, Effect, Preset, Slot, Working State, Slot Map, Sync Status, …). In particular, "channel" alone always means an effect Channel, never a MIDI channel, and "Preset" never means a pedal memory location.
+- **Communication is one-way.** The pedal only *receives* MIDI (via a MIDIBox or similar interface to its ¼" TRS MIDI jack). It sends nothing back. The editor keeps its own belief about pedal state and says how far it trusts that belief (Sync Status, §5.2).
+- **Raw controls model:** State stores what the pedal's controls send; Mode, Variant and Effect are derived (ADR 0001).
+- **Unverified facts** are tracked in `docs/hardware-checks.md`. All of them must be resolved on a real pedal before M4.
+- **Branding:** Do not use Chase Bliss names, logos, artwork or pedal graphics in the UI. Refer to "Lost + Found" only descriptively. Draw all UI from scratch. Do not commit the manuals (they are git-ignored).
+- **MIDI source of truth:** §4 is transcribed from the official MIDI manual. Put every CC number, value mapping and derived-value threshold in a single data file (`src/midi/map.ts`).
+
+---
+
+## 1. Parity scope
+
+| Feature | v1 |
+| --- | --- |
+| Control all pedal parameters remotely | ✅ |
+| Access Hidden Options (ALT, Spill, Glue, EQ, Wet Volume, etc.) without dips/menus | ✅ |
+| Save/recall Presets to disk | ✅ (Library, §5.6) |
+| Save/recall to the pedal's memory | ✅ (Slots, §5.7) |
+| Knob labels follow the active Effect | ✅ |
+| Every parameter automatable | ✅ via MIDI Learn + Pass-through (§5.8) |
+| Settings retained between sessions | ✅ |
+| Resizable UI | ✅ |
+| Onboard help for every parameter | ✅ |
+
+Also in v1 because the parity features are unsafe or unusable without them: **undo/redo** (§5.9), **Slot Map** (§5.7), **Virtual Pedal** (§5.3), **Sync Status** (§5.2).
+
+---
+
+## 2. Platform & tech stack
+
+**Browser first, desktop later.**
+
+1. **Browser build (v1):** TypeScript + React + Vite, Web MIDI API, Chrome/Edge. Hosted as a static site on GitHub Pages (rodmhgl).
+2. **Desktop build (final milestone):** the same app wrapped in **Tauri**, with a Rust `midir` MIDI bridge. Priority: Windows and macOS, **Linux lowest**. Released via GitHub Releases.
+
+- **MIDI:** abstracted behind `MidiTransport { listOutputs(); listInputs(); send(bytes); onMessage(cb) }`. Implementations: Web MIDI, Virtual Pedal, and later Tauri/midir.
+- **State:** Zustand store.
+- **Persistence:**
+  - Library: the File System Access API (a user-chosen folder of Preset files) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
+  - Settings, Slot Map and MIDI Learn map: IndexedDB.
+  - Desktop: the app data directory.
+- **Tests:** Vitest for map/encode/derive logic; Playwright UI smoke tests against the Virtual Pedal.
+- Keep `src/model` and `src/midi` free of UI dependencies so they can be ported (e.g. to a plugin) later.
+
+---
+
+## 3. Pedal model (domain knowledge)
+
+### 3.1 Architecture
+
+Two effect Channels, **Left** and **Right**, each with its own Mode, TIME, MODIFY, ALT, footswitch and Hold. The Channels are routed in series or parallel, mixed with each other via BLEND, and mixed with dry signal via MIX. A master Glue compressor/saturator sits at the end of the chain.
+
+### 3.2 Modes, Variants and Effects
+
+Each Channel's toggle has three positions. The Left toggle selects Modes 1/2/3 and the Right toggle selects Modes 4/5/6. **L SWAP** gives the Left Channel Modes 4–6, and **R SWAP** gives the Right Channel Modes 1–3. A Channel's Mode is therefore **derived** from its toggle position and its Swap dip.
+
+The **Variant** is also derived, from the Channel's **Modify** value: below noon gives A, above noon gives B, and noon gives no effect. Distance from noon is the amount. The exact crossover value is unverified (hardware check #2) and lives as one constant in `map.ts`. Knob labels, help text and the Hold name follow the derived Effect and change as soon as Modify crosses noon or Swap flips.
+
+| Effect | Mode | TIME | MODIFY | ALT | Hold |
+| --- | --- | --- | --- | --- | --- |
+| 1A Slow-verb | Reverb | Size | Decay | Diffusion | Freeze |
+| 1B Useful Ambience | Reverb | Size | Decay | Diffusion | Freeze |
+| 2A Orchestral Swell | Pitch | Swell time | Pitch (−oct, 0, +4th, +5th, +oct) | Feedback | Freeze |
+| 2B Pitch Repeater | Pitch | Delay | Pitch (−oct…+oct) | Number of repeats | Freeze |
+| 3A Pinging Phaser | Warp | Rate | Poles (up to 64) | Resonance | Pause |
+| 3B Spectral Modulator | Warp | Rate | Depth | Resonance | Pause (digital distortion) |
+| 4A Tape Echo | Delay | Delay time (≤4 s) | Feedback | Stability (warble/degradation) | Infinite |
+| 4B Grain Tumbler | Delay | Grain size | Feedback | Grain shape (plucky→smooth) | Infinite |
+| 5A Impulse Synthesizer | Synth | Portamento | Texture | Attack/Release | Infinite (pad) |
+| 5B Sympathetic Resonator | Synth | Onset | Feedback | Octave (−1…+1) | Pitch freeze |
+| 6A Ensemble Expander | Bend | Rate | Depth | Number of voices | Random (smooth random motion) |
+| 6B Gen Lite | Bend | Rate | Depth (noise/mod) | Crinkles & snags | Tape stop |
+
+Because MODIFY selects the Variant, its label shows both parts, e.g. "B · Decay 41%". At noon it reads "No effect".
+
+### 3.3 Global controls
+
+- **MIX:** dry vs. total wet. While ramping on the pedal, the physical MIX knob controls ramp speed. The editor has a separate Ramp Speed CC, so it shows both.
+- **BLEND:** in series, the level of the *second* effect; in parallel, the L/R balance.
+- **ROUTING:** L→R (series) · L+R (parallel) · R→L (series).
+- **Preset toggle:** reaches the **Toggle Slots**. The pedal prints "PRESET 1 / LIVE / PRESET 2" from left to right, but **Slot 1 = toggle right** and **Slot 2 = toggle left**. The UI always says "Slot 1 · Toggle Right" and "Slot 2 · Toggle Left", and never "Preset 1/2". The BANK dip adds two more Toggle Slots; which Slot numbers they use is unverified (hardware check #3).
+
+### 3.4 Hidden Options
+
+- ALT (L & R)
+- SPILL: NONE→UNITY. Series routing only. Feeds dry signal into the second effect.
+- GLUE: NONE→MAX. Compression, then overdrive.
+- EQ L / EQ R: CCW is darker, CW is brighter, noon is flat.
+- Wet Volume: noon is unity. Saved per Preset.
+- Spread: L only / Both / R only.
+- **Dry Kill** is global, not per Preset.
+
+### 3.5 Dip switches
+
+- **Ramp/expression target bank:** L Time, L Modify, Blend, R Modify, R Time, Bounce, Sweep (B/T), Polarity (F/R).
+- **Customize bank:** Miso, Spread, Latch, L Swap, R Swap, Unsync, Trails, Bank.
+- All dip states are saved with Presets.
+
+### 3.6 Tap tempo
+
+Global tap tempo, plus a per-Channel subdivision (13 values, §4.6). Tap is ignored while synced to MIDI clock. Turning either physical TIME knob cancels tap tempo. Unsync decouples L/R tempo.
+
+---
+
+## 4. MIDI implementation (official)
+
+Input only, over ¼" TRS. Default MIDI channel **2** (1–16, set in Global Settings). Knob and Hidden Option values are 0–127.
+
+- For on/off params the pedal reads **0 = off, ≥1 = on**, and the editor sends **0 / 127**.
+- For triggers ("send any value") the editor sends **127**.
+
+```ts
+type ParamDef = {
+  id: string; label: string; cc: number;
+  kind: 'continuous' | 'toggle3' | 'switch' | 'trigger' | 'enum';
+  values?: { label: string; value: number }[];  // value actually SENT
+  group: 'knob' | 'hidden' | 'toggle' | 'dipLeft' | 'dipRight' | 'footswitch' | 'utility';
+  scope: 'preset' | 'global' | 'performance';
+  default: number; help: string;
+};
+```
+
+### 4.1 Knobs
+
+| Param | CC | Value |
+| --- | --- | --- |
+| L Time | 14 | 0–127 |
+| Mix | 15 | 0–127 |
+| R Time | 16 | 0–127 |
+| L Modify | 17 | 0–127 (also selects L Variant) |
+| Blend | 18 | 0–127 |
+| R Modify | 19 | 0–127 (also selects R Variant) |
+
+### 4.2 Hidden Options
+
+| Param | CC | Value |
+| --- | --- | --- |
+| Ramp Speed | 20 | 0–127 |
+| L Alt | 24 | 0–127 |
+| Spill | 25 | 0–127 |
+| R Alt | 26 | 0–127 |
+| L EQ | 27 | 0–127 |
+| Glue | 28 | 0–127 |
+| R EQ | 29 | 0–127 |
+| Wet Volume | 30 | 0–127 |
+
+### 4.3 Toggles (3-position)
+
+Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**. The editor sends **1 / 2 / 3**. The values are toggle *positions*; the Mode they select depends on the Swap dips (§3.2).
+
+| Param | CC | Pos 1 | Pos 2 | Pos 3 |
+| --- | --- | --- | --- | --- |
+| L Mode toggle | 21 | Mode 1 (or 4 with L Swap) | Mode 2 (or 5) | Mode 3 (or 6) |
+| Routing | 22 | L→R (series) | L+R (parallel) | R→L (series) |
+| R Mode toggle | 23 | Mode 4 (or 1 with R Swap) | Mode 5 (or 2) | Mode 6 (or 3) |
+| Spread | 32 | L only | Both | R only |
+
+### 4.4 Footswitches
+
+| Function | CC | Value |
+| --- | --- | --- |
+| R Footswitch | 102 | 0 off / ≥1 on |
+| L Footswitch | 103 | 0 off / ≥1 on |
+| Alt Menu (= holding both switches) | 104 | 0 exit / ≥1 enter (purpose for the editor: hardware check #10) |
+| L Hold (= holding left switch) | 105 | 0 off / ≥1 on |
+| R Hold (= holding right switch) | 106 | 0 off / ≥1 on |
+
+Whether Hold over MIDI behaves as momentary or latched, and how the Latch dip affects that, is hardware check #6.
+
+### 4.5 Dip switches (0 off / ≥1 on)
+
+CC numbers run left→right looking down at the pedal. Left bank = 61–68, right bank = 71–78.
+
+| Left bank | CC | | Right bank | CC |
+| --- | --- | --- | --- | --- |
+| L Time | 61 | | Miso | 71 |
+| L Modify | 62 | | Spread | 72 |
+| Blend | 63 | | Latch | 73 |
+| R Modify | 64 | | L Swap | 74 |
+| R Time | 65 | | R Swap | 75 |
+| Bounce | 66 | | Unsync | 76 |
+| Sweep (0 = B, ≥1 = T) | 67 | | Trails | 77 |
+| Polarity (0 = F, ≥1 = R) | 68 | | Bank | 78 |
+
+### 4.6 Other
+
+| Function | CC | Value |
+| --- | --- | --- |
+| MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow |
+| Stop Ramping | 52 | Manual: 0 = on (stopped), ≥1 = off. The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. **Polarity: hardware check #1.** |
+| L Tap Subdivision | 53 | enum below |
+| R Tap Subdivision | 54 | enum below |
+| Factory Reset | 56 | any value (confirm dialog!) |
+| Dry Kill | 57 | 0 off / ≥1 on |
+| Tap Tempo | 93 | any value |
+| Expression (EOM) | 100 | 0–127 |
+| Save to Slot | 111 | value = Slot # |
+| Random L Mode | 112 | any value |
+| Random R Mode | 113 | any value |
+| Random Both Modes | 114 | any value |
+
+**Subdivisions (CC 53/54):**
+
+| Value | Subdivision |
+| --- | --- |
+| 0 | thirty-second |
+| 1 | sixteenth |
+| 2 | triplet sixteenth |
+| 3 | eighth |
+| 4 | triplet eighth |
+| 5 | dotted eighth |
+| 6 | quarter |
+| 7 | triplet quarter |
+| 8 | dotted quarter |
+| 9 | half |
+| 10 | dotted half |
+| 11 | whole |
+| >11 (send 12) | double whole |
+
+### 4.7 Program Change & Slots
+
+- **122 Slots.** Slots 1 and 2 are the Toggle Slots (1 = toggle right, 2 = toggle left). The MIDI manual says only these two hold factory presets. The pedal manual lists two more in the Bank (hardware check #9).
+- **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode.
+- **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. Whether a save captures values sent over MIDI is hardware check #4.
+- **Set pedal MIDI channel:** power up while holding both footswitches; the pedal adopts the MIDI channel of the **first Program Change** it receives. The editor provides a wizard that walks through this and then sends PC 0 on the chosen MIDI channel.
+- The manual documents no SysEx, preset dump or MIDI out/thru. Assume none.
+
+### 4.8 Clock
+
+The pedal follows external MIDI clock when CC 51 ≥ 1. In v1 the editor only forwards clock through Pass-through. Generating clock is post-parity (§10).
+
+---
+
+## 5. Features (v1)
+
+### 5.1 Device connection
+
+- MIDI output dropdown (auto-refreshes on hot-plug; includes **Virtual Pedal**), MIDI input dropdown, MIDI channel selector and a connection indicator.
+- **Send All** pushes the full Working State to the pedal in this order: dips → toggles → Hidden Options → knobs → footswitches. Messages are throttled (~2 ms apart, configurable).
+- Auto Send All on connect (setting, default on).
+- Test button: toggles the R footswitch on and off so the user can see the LED change.
+
+### 5.2 Sync Status
+
+A single indicator shows how far the editor trusts that the Working State matches the pedal:
+
+| Status | Entered when |
+| --- | --- |
+| **In Sync** | After Send All, or after recalling a Slot the Slot Map has an entry for |
+| **Possibly Stale** | On app launch or reconnect, and after going Live (PC 0) |
+| **Unknown** | After a pedal Random trigger (CC 112–114), or after recalling a Slot with no Slot Map entry |
+
+Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Hardware check #5 (knob pickup) may add rules.
+
+### 5.3 Virtual Pedal
+
+A selectable MIDI output that works in place of real hardware and ships in the app as a diagnostic tool.
+
+- Decodes every sent message into a simulated pedal state and shows its knobs, toggles, dips, LEDs and derived Effect per Channel.
+- Keeps a decoded message log, e.g. `CC 17 = 90 → L Modify → 2B, 41%`.
+- Where real pedal behaviour is unverified (`docs/hardware-checks.md`), it uses the assumptions in this spec and labels them "assumed".
+- Also serves as the test transport for Vitest and Playwright.
+
+### 5.4 Main editor panel
+
+Layout mirrors the pedal's geometry, not its graphics:
+
+- **Top row:** L Time · Mix · R Time. **Middle row:** L Modify · Blend · R Modify. Modify knobs are bipolar, with A on the left, B on the right and noon marked.
+- **Toggles:** L Mode toggle · Routing · R Mode toggle. Each shows its position and the derived Mode.
+- **Footswitches:** L and R bypass buttons, plus Hold buttons (behaviour depends on hardware check #6).
+- **Dynamic labels:** TIME/MODIFY/ALT captions, help text and Hold names follow each Channel's derived Effect.
+- The active Effect is shown prominently per Channel (e.g. "LEFT · 2B Pitch Repeater").
+- A small SVG routing diagram shows L→R / L+R / R→L and whether Spill is active.
+- The Working State name is shown with a modified marker (e.g. "Shimmer Tape •").
+
+### 5.5 Hidden Options, dips and tempo
+
+- **Hidden Options panel:**
+  - Knobs: L Alt, Spill, R Alt, L EQ, Glue, R EQ, Wet Volume, Ramp Speed.
+  - Spread toggle.
+  - ALT labels follow the Effect. EQ and Wet Volume show a noon detent (double-click resets to 64).
+- **Dip panel:** two banks of 8 switches with tooltips, grouped "Ramp / Expression targets" and "Customize".
+- **Tempo & performance:**
+  - Tap button (also spacebar) sends CC 93; the editor shows BPM computed from its own tap timing.
+  - L/R subdivision dropdowns.
+  - Ramping toggle and Expression slider (CC 100).
+  - The pedal Random buttons (CC 112–114).
+- **Global Settings:** MIDI channel, Dry Kill, Clock Listen (hardware check #8 may move Clock Listen into Presets).
+
+### 5.6 Presets and Library
+
+- **Working State:** the editor always edits one Working State. Recalling a Preset copies it into the Working State and sends it. Edits mark it as modified. **Save** writes it back to the source Preset, and **Save As** creates a new Preset. Preset files are never edited in place.
+- **Preset contents:** every `scope: 'preset'` parameter:
+  - all knobs, toggles, Hidden Options (except Dry Kill) and dips
+  - footswitch engaged states
+  - L/R subdivisions
+  - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
+  - Hardware check #7 may change this list.
+- **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
+- **Files:** one JSON file per Preset (`*.lfpreset.json`), plus bank export (`*.lfbank.json`). Each file includes `schemaVersion`, `appVersion` and `midiMapVersion`, and stores raw control values (ADR 0001).
+- **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible), Import, Export.
+
+### 5.7 Slots and Slot Map
+
+- A 122-Slot grid. Slot 1 is labelled "Toggle Right" and Slot 2 "Toggle Left".
+- **Recall on pedal:** send PC n. The Working State becomes the Slot Map snapshot if there is one; Sync Status follows §5.2.
+- **Store to pedal:** Send All, then CC 111 = n. The user confirms before any overwrite.
+- **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset has changed since it was stored, the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
+
+### 5.8 Automation: MIDI Learn and Pass-through
+
+Incoming MIDI is routed by MIDI channel, so a message can never match both features.
+
+- **Pass-through** handles messages on the **pedal's MIDI channel**. They are forwarded to the output unchanged and update the Working State. Incoming PCs follow the Slot recall rules. Clock messages are always passed through.
+- **MIDI Learn** handles messages on **any other MIDI channel**. To learn, the user right-clicks a control, picks Learn, then moves a hardware control. Each mapping has min/max/invert settings, and mappings are saved globally. A mapped message sets its parameter through the normal edit path. Learning from the pedal's own MIDI channel is refused.
+
+### 5.9 Undo/redo
+
+- Covers Working State edits only. Undo sends the resulting MIDI. Knob drags are coalesced into one step. Shortcuts: ⌘Z / ⇧⌘Z (Ctrl on Windows).
+- **Not undoable:**
+  - Slot writes (these get a confirmation instead)
+  - Library file operations
+  - Global Settings
+  - Performance Controls
+
+### 5.10 Help
+
+- A help drawer. Hovering any control shows its name, CC #, current value and meaning, and a plain-language description that follows the Effect.
+- An Effect browser covering all 12 Effects with TIME/MODIFY/ALT/Hold descriptions.
+- A "Getting connected" guide covering the interface, TRS cable, MIDI channel setup wizard and troubleshooting via the Virtual Pedal.
+- All help text lives in `src/help/*.md` and is original wording, not copied from the manuals.
+
+### 5.11 Persistence, settings and UI
+
+- **Restored on launch:** last Working State (with Sync Status = Possibly Stale), selected devices, MIDI channel, panel layout, MIDI Learn map and Slot Map.
+- **Settings:**
+  - MIDI channel
+  - auto Send All on connect
+  - send throttle (ms)
+  - knob drag sensitivity
+  - theme (dark default)
+  - UI scale (75–200%)
+  - show CC numbers
+  - confirm before overwrite
+- **Layout:** resizable, scales proportionally from a minimum of about 900×600.
+- **Knobs:**
+  - vertical/horizontal drag, with ⇧ for fine adjustment
+  - scroll wheel
+  - double-click resets
+  - arrow keys when focused
+  - value readout while dragging
+  - type a number to set an exact value
+- **Continuous sends:** at most 1 message per 5 ms per parameter while dragging; the final value is always sent.
+- **Accessibility:** full keyboard navigation and ARIA labels.
+- **Shortcuts:**
+
+  | Key | Action |
+  | --- | --- |
+  | Space | Tap |
+  | ⌘S | Save |
+  | ⌘Z / ⇧⌘Z | Undo / redo |
+  | 1/2/3 | L toggle position |
+  | 4/5/6 | R toggle position |
+  | ⌘R | Pedal Random both |
+  | ⌘E | Send All |
+  | ⌘H | Hidden Options panel |
+  | ? | Help |
+
+  The 1–6 keys set toggle positions. They never change a Swap dip.
+
+---
+
+## 6. State model
+
+Raw controls only (ADR 0001). Mode, Variant and Effect are derived by pure functions.
+
+```ts
+type TogglePos = 1 | 2 | 3;
+type ChannelState = {
+  togglePos: TogglePos;   // CC 21 / 23
+  time: number;           // 0–127
+  modify: number;         // 0–127; Variant derived from side of noon
+  alt: number; eq: number;
+  engaged: boolean;       // footswitch
+  subdivision: number;    // 0–12
+};
+type WorkingState = {       // == Preset contents
+  left: ChannelState; right: ChannelState;
+  mix: number; blend: number; routing: TogglePos;
+  spill: number; glue: number; wetVolume: number; rampSpeed: number;
+  spread: TogglePos;
+  dips: { ramp: { lTime; lModify; blend; rModify; rTime; bounce; sweepTop; polarityReverse: boolean };
+          custom: { miso; spread; latch; lSwap; rSwap; unsync; trails; bank: boolean } };
+};
+type GlobalSettings = { midiChannel: number; dryKill: boolean; clockListen: boolean; /* + editor settings */ };
+type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
+type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
+type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; writtenAt: string };
+
+deriveMode(channel: 'L'|'R', state): 1..6
+deriveVariant(modify): 'A' | 'B' | 'none'
+deriveEffect(channel, state): EffectId | null
+```
+
+- `encode(state) → MidiMessage[]` and `diff(prev, next) → MidiMessage[]` are pure functions with unit tests.
+- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`.
+
+---
+
+## 7. Project structure
+
+```text
+src/
+  midi/        map.ts (single source of truth), encode.ts, decode.ts, transport/{webmidi,virtual}.ts
+  model/       state.ts, derive.ts (Mode/Variant/Effect), effects.ts (12 Effects: labels, help, Hold names), presets.ts, slotMap.ts, schema.ts
+  store/       editorStore.ts (zustand + undo), sync.ts (Sync Status), persistence.ts
+  ui/          Knob, BipolarKnob, Toggle3, DipSwitch, Footswitch, panels/*, Library, SlotGrid, VirtualPedalView, HelpDrawer
+  help/        *.md
+tests/
+src-tauri/     (final milestone) Rust midir bridge
+```
+
+---
+
+## 8. Milestones & acceptance criteria
+
+1. **M1 – Core + Virtual Pedal (browser):**
+   - Deliverables: `map.ts`, state model, derive/encode/decode/diff with tests, Web MIDI and Virtual Pedal transports, Virtual Pedal view with message log.
+   - *Accept:* every CC in §4 has a test asserting exact bytes on MIDI channel 2 (status 0xB1; PC = 0xC1). `deriveMode` and `deriveVariant` are covered for all toggle/Swap/Modify combinations.
+2. **M2 – Main UI:**
+   - Deliverables: knobs, bipolar Modify, toggles, footswitches, dynamic labels, Send All, Sync Status.
+   - *Accept:* setting the L toggle to position 3 sends CC 21 = 3. With L Modify above noon, the Left Channel reads "3B Spectral Modulator" and its knobs relabel. Turning on L Swap relabels it to Mode 6.
+3. **M3 – Hidden Options, dips, tempo & performance, Global Settings, MIDI channel wizard.**
+4. **Gate: hardware checks.** Resolve every row of `docs/hardware-checks.md` on a real pedal. Update this spec, `map.ts` and the Virtual Pedal assumptions to match.
+5. **M4 – Presets:** Working State model, Library (File System Access + IndexedDB fallback), import/export, Slot grid, Slot Map, store/recall, undo/redo.
+6. **M5 – MIDI Learn and Pass-through.**
+7. **M6 – Help, settings, persistence, resizable UI, a11y; GitHub Pages deploy.**
+8. **M7 – Desktop:** Tauri + midir. Signed Windows .msi and macOS universal .dmg; Linux AppImage last.
+
+**Definition of done (v1 = M1–M7):**
+
+- The browser build works in Chrome/Edge on Windows and macOS.
+- With a real pedal, every control produces the expected response.
+- State survives a restart.
+- No third-party trademarks appear beyond descriptive compatibility text.
+
+---
+
+## 9. Open questions
+
+All open facts are tracked in `docs/hardware-checks.md`. Decisions and their reasons are recorded in `docs/adr/`.
+
+---
+
+## 10. Post-parity (not v1)
+
+- A/B compare (two scratch states)
+- Editor-side randomizer with per-parameter locks and an amount slider
+- Snapshot morph between Presets
+- MIDI clock generation (24 ppqn, start/stop)
+- Library tags, favourites, search and drag-reorder
+- Bundled starter Presets (original content)
+- Max for Live device; VST3/AU plugin

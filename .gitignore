@@ -1,0 +1,8 @@
+# Chase Bliss manuals — copyrighted, kept locally as references only
+*.pdf
+
+node_modules/
+dist/
+.vite/
+src-tauri/target/
+.DS_Store
