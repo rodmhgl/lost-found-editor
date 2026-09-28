@@ -1,0 +1,68 @@
+import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { clampToParam, type ParamDef } from '../midi/map';
+
+const DRAG_UNITS_PER_PX = 0.5;
+const SWEEP_DEG = 270;
+
+type Props = {
+  param: ParamDef;
+  value: number;
+  onChange(value: number): void;
+};
+
+export function Knob({ param, value, onChange }: Props) {
+  const drag = useRef<{ startY: number; startValue: number } | null>(null);
+
+  const change = (next: number) => {
+    const clamped = clampToParam(param, next);
+    if (clamped !== value) onChange(clamped);
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { startY: e.clientY, startValue: value };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    change(drag.current.startValue + (drag.current.startY - e.clientY) * DRAG_UNITS_PER_PX);
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    change(value + step);
+  };
+
+  const fraction = (value - param.min) / (param.max - param.min);
+  const angle = -SWEEP_DEG / 2 + fraction * SWEEP_DEG;
+
+  return (
+    <div className="knob">
+      <div
+        className="knob-dial"
+        role="slider"
+        tabIndex={0}
+        aria-label={param.label}
+        aria-valuemin={param.min}
+        aria-valuemax={param.max}
+        aria-valuenow={value}
+        title={param.help}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onKeyDown}
+      >
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="40" className="knob-body" />
+          <line y1="-12" y2="-36" className="knob-pointer" transform={`rotate(${angle})`} />
+        </svg>
+      </div>
+      <div className="knob-label">{param.label}</div>
+      <div className="knob-value">{value}</div>
+    </div>
+  );
+}

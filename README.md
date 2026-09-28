@@ -6,7 +6,20 @@ A free, open-source editor and controller for the Lost + Found stereo multi-effe
 
 ## Status
 
-Pre-implementation. See [SPEC.md](SPEC.md), the domain glossary in [CONTEXT.md](CONTEXT.md) and the open [hardware checks](docs/hardware-checks.md).
+Early development: the tracer bullet (Mix knob → Virtual Pedal) is in place. See [SPEC.md](SPEC.md), the domain glossary in [CONTEXT.md](CONTEXT.md) and the open [hardware checks](docs/hardware-checks.md).
+
+## Development
+
+Requires Node 20+.
+
+```sh
+npm install
+npm run dev         # start the app on http://localhost:5173
+npm run typecheck
+npm test            # Vitest unit tests
+npx playwright install chromium   # once
+npm run e2e         # Playwright tests against the Virtual Pedal
+```
 
 ## Reference manuals
 

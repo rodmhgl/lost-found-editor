@@ -6,3 +6,5 @@ dist/
 .vite/
 src-tauri/target/
 .DS_Store
+test-results/
+playwright-report/
