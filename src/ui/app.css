@@ -5,6 +5,8 @@
   --text: #e6e8eb;
   --muted: #8b919c;
   --accent: #e0a44a;
+  --control: #2a2e36;
+  --track: #3a3f49;
   color-scheme: dark;
   font-family: system-ui, sans-serif;
 }
@@ -17,7 +19,7 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: 1fr 22rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto 1fr;
   gap: 1rem;
   padding: 1rem;
@@ -40,16 +42,60 @@ body {
 }
 
 .panel h2 {
-  margin: 0 0 0.75rem;
+  margin: 0;
   font-size: 0.95rem;
 }
 
 .panel h3 {
-  margin: 1rem 0 0.5rem;
+  margin: 0;
   font-size: 0.8rem;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+
+.panel-header,
+.log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.panel-header {
+  margin-bottom: 0.75rem;
+}
+
+.log-header {
+  margin: 1rem 0 0.5rem;
+}
+
+.panel-button {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--track);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.panel-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.panel-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.panel-note {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .editor {
@@ -62,12 +108,17 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
+  width: 8rem;
+}
+
+.knob-dial-wrap {
+  position: relative;
+  padding-top: 1.75rem;
 }
 
 .knob-dial {
-  width: 5rem;
-  height: 5rem;
+  width: 6rem;
+  height: 6rem;
   cursor: ns-resize;
   touch-action: none;
   border-radius: 50%;
@@ -78,26 +129,123 @@ body {
   outline-offset: 2px;
 }
 
-.knob-body {
-  fill: #2a2e36;
-  stroke: var(--border);
-  stroke-width: 2;
+.knob-dial svg {
+  display: block;
 }
 
-.knob-pointer {
-  stroke: var(--accent);
-  stroke-width: 5;
+.knob-track,
+.knob-arc {
+  fill: none;
+  stroke-width: 6;
   stroke-linecap: round;
 }
 
+.knob-track {
+  stroke: var(--track);
+}
+
+.knob-arc {
+  stroke: var(--accent);
+}
+
+.knob-body {
+  fill: var(--control);
+  stroke: var(--track);
+  stroke-width: 1.5;
+}
+
+.knob-pointer {
+  stroke: var(--text);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.knob-bubble {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.15rem 0.5rem;
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 4px;
+  font: 600 0.75rem ui-monospace, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.knob-bubble-hint {
+  font-weight: 400;
+}
+
+.knob-ends {
+  display: flex;
+  justify-content: space-between;
+  width: 6.25rem;
+  margin-top: -0.75rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .knob-label {
-  font-size: 0.85rem;
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.knob-caption {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.knob-value,
+.knob-value-input {
+  width: 3.5rem;
+  margin-top: 0.15rem;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  font: 0.8rem ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text);
 }
 
 .knob-value {
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  font-size: 0.8rem;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: text;
+}
+
+.knob-value:hover {
+  border-color: var(--track);
+}
+
+.knob-value:focus-visible,
+.knob-value-input {
+  outline: none;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+}
+
+.virtual-pedal {
+  width: 22rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.virtual-pedal.collapsed {
+  width: auto;
+  align-self: start;
+}
+
+.virtual-pedal.collapsed .panel-header {
+  margin-bottom: 0;
 }
 
 .pedal-state {
@@ -123,6 +271,13 @@ body {
 }
 
 .message-log li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.1rem 0;
   border-bottom: 1px solid var(--border);
+}
+
+.log-count {
+  color: var(--muted);
 }

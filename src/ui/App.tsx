@@ -11,7 +11,13 @@ export function App() {
     <main className="app">
       <h1>Lost+Found Editor</h1>
       <section className="panel editor" aria-label="Editor">
-        <Knob param={PARAMS.mix} value={mix} onChange={(v) => setParam('mix', v)} />
+        <Knob
+          param={PARAMS.mix}
+          value={mix}
+          onChange={(v) => setParam('mix', v)}
+          caption="Dry / Wet"
+          ends={['Dry', 'Wet']}
+        />
       </section>
       <VirtualPedalView pedal={virtualPedal} />
     </main>
