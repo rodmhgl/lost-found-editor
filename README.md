@@ -4,6 +4,10 @@ A free, open-source editor and controller for the Lost + Found stereo multi-effe
 
 > **Not affiliated with Chase Bliss.** "Lost + Found" is used only to describe compatibility. This project uses none of their names, logos or artwork.
 
+## Try it
+
+The latest build from `main` is published at <https://rodmhgl.github.io/lost-found-editor/>. It works without a MIDI device: the built-in Virtual Pedal stands in for the hardware.
+
 ## Status
 
 Early development: the tracer bullet (Mix knob → Virtual Pedal) is in place. See [SPEC.md](SPEC.md), the domain glossary in [CONTEXT.md](CONTEXT.md) and the open [hardware checks](docs/hardware-checks.md).
@@ -20,6 +24,10 @@ npm test            # Vitest unit tests
 npx playwright install chromium   # once
 npm run e2e         # Playwright tests against the Virtual Pedal
 ```
+
+## Deployment
+
+CI (`.github/workflows/ci.yml`) publishes the browser build to GitHub Pages on every push to `main`, once the tests pass. The repository's Pages source must be set to "GitHub Actions".
 
 ## Reference manuals
 

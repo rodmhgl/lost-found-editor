@@ -19,6 +19,10 @@ export function App() {
         <ChannelPanel channel="R" state={working} setParam={setParam} />
       </section>
       <VirtualPedalView pedal={virtualPedal} />
+      <footer className="affiliation-notice">
+        Unofficial, free and open-source editor for the Lost + Found pedal. Not affiliated with or
+        endorsed by the pedal's maker.
+      </footer>
     </main>
   );
 }
