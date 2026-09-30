@@ -37,11 +37,15 @@ _Avoid_: Alt menu (that is only the MIDI command to enter the state)
 ## Presets and pedal memory
 
 **Preset**:
-A named snapshot of pedal state kept in the editor's library.
+A named snapshot of pedal state kept in the editor's library. Keeps its identity when renamed; Duplicate and Save As create a new Preset.
 _Avoid_: Patch, program; never use for a pedal memory location
 
 **Library**:
 The user's collection of Presets, stored as files.
+
+**Bundle**:
+A single file carrying full copies of several Presets, for sharing or backup. Holds no Slot numbers.
+_Avoid_: Bank (that is the dip switch), bank export, set list
 
 **Slot**:
 One of the pedal's 122 numbered memory locations.

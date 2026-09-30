@@ -306,15 +306,25 @@ Layout mirrors the pedal's geometry, not its graphics:
   - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
   - Hardware check #7 may change this list.
 - **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
-- **Files:** one JSON file per Preset (`*.lfpreset.json`), plus bank export (`*.lfbank.json`). Each file includes `schemaVersion`, `appVersion` and `midiMapVersion`, and stores raw control values (ADR 0001).
-- **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible), Import, Export.
+- **Files** (ADR 0002): one JSON file per Preset (`*.lfpreset.json`), plus **Bundles** (`*.lfbundle.json`) for sharing and backup.
+  - Preset file: `format: "lost-found-preset"`, `schemaVersion`, `appVersion`, `id` (UUID), `name`, `notes`, `createdAt`, `modifiedAt` (ISO strings), and `params`: a flat map of param ID → raw value, the same shape as the Working State (ADR 0001). Every preset-scoped param is written. No Mode, Variant or Effect summary is stored.
+  - Bundle file: `format: "lost-found-bundle"`, `schemaVersion`, `appVersion`, `name`, `exportedAt`, and `presets[]` of full Preset objects, each keeping its own `id`. A Bundle holds no Slot numbers and has no id.
+  - Written as 2-space JSON: envelope fields first, `params` in `PARAMS` order, trailing newline, so an unchanged Preset writes an identical file.
+- **Identity and names:** `id` is the Preset's identity; it is created on New, Save As, Duplicate and Import-as-copy, and survives Rename. The `name` inside the file is authoritative, non-empty, trimmed, at most 64 characters and not required to be unique. The filename is a slug of the name (`shimmer-tape.lfpreset.json`, then `-2`, `-3` on collision) and is renamed with the Preset on a best-effort basis.
+- **Loading** (files, Import and IndexedDB alike):
+  - `format` decides what a file is; the extension is ignored. Unrelated or broken JSON, or a missing `id`/`name`/`schemaVersion`, rejects the file.
+  - A `schemaVersion` newer than the app understands is refused ("made by a newer version, please update"). Older versions are migrated step by step.
+  - Missing params take map defaults; unknown params are dropped. Values are normalised as the pedal decodes them (toggles ≤1 → 1, 2 → 2, ≥3 → 3; switches ≥1 → 127), continuous values clamped to 0–127, non-numbers replaced with the default. All of these are reported as import warnings.
+- **Import collisions:** if an imported Preset's `id` is already in the Library, an identical Preset is skipped; otherwise the user chooses Replace (keeps the `id`, so Slot Map links survive) or Keep Both (new `id`), with "apply to all" for Bundles.
+- **IndexedDB fallback** stores the same Preset objects, keyed by `id`; Export is plain serialisation.
+- **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible), Import, Export (single Preset or Bundle).
 
 ### 5.7 Slots and Slot Map
 
 - A 122-Slot grid. Slot 1 is labelled "Toggle Right" and Slot 2 "Toggle Left".
 - **Recall on pedal:** send PC n. The Working State becomes the Slot Map snapshot if there is one; Sync Status follows §5.2.
 - **Store to pedal:** Send All, then CC 111 = n. The user confirms before any overwrite.
-- **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset has changed since it was stored, the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
+- **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset's `params` differ from the snapshot (a Rename or notes edit does not count), the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
 
 ### 5.8 Automation: MIDI Learn and Pass-through
 
@@ -389,7 +399,7 @@ The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` 
 - 3-position toggles (Mode toggles, Routing, Spread): position 1 / 2 / 3
 - switches (dips): 0 = off, 127 = on
 
-There are no nested per-Channel objects and no booleans. A Channel's controls are found through `CHANNEL_PARAMS` in `map.ts` (e.g. `L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' }`). The Preset file format is a separate decision, made in M4; `schema.ts` may translate between it and this in-memory shape.
+There are no nested per-Channel objects and no booleans. A Channel's controls are found through `CHANNEL_PARAMS` in `map.ts` (e.g. `L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' }`). Preset files store `params` in exactly this shape (ADR 0002), so param IDs are frozen once released; `schema.ts` handles only the envelope, normalisation and migrations.
 
 ```ts
 type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
