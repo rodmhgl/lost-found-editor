@@ -1,0 +1,71 @@
+import { CHANNEL_PARAMS, MODIFY_NOON, PARAMS, isOn } from '../midi/map';
+import { EFFECTS, MODE_NAMES, type EffectId, type ModeNumber, type Variant } from './effects';
+import type { WorkingState } from './state';
+
+// Pure derivations from raw controls (ADR 0001). Nothing here is ever stored.
+
+export type Channel = keyof typeof CHANNEL_PARAMS;
+
+const CHANNEL_NAMES: Record<Channel, string> = { L: 'LEFT', R: 'RIGHT' };
+
+/** Toggle position picks Mode 1–3 (left set) or 4–6 (right set); Swap moves a Channel to the other set. */
+export function deriveMode(channel: Channel, state: WorkingState): ModeNumber {
+  const c = CHANNEL_PARAMS[channel];
+  const swapped = isOn(state[c.swap]);
+  const leftSet = channel === 'L' ? !swapped : swapped;
+  return (state[c.toggle] + (leftSet ? 0 : 3)) as ModeNumber;
+}
+
+export function deriveVariant(modify: number): Variant | 'none' {
+  if (modify < MODIFY_NOON) return 'A';
+  if (modify > MODIFY_NOON) return 'B';
+  return 'none';
+}
+
+/** The Channel's Effect, or null when Modify sits at noon (no effect). */
+export function deriveEffect(channel: Channel, state: WorkingState): EffectId | null {
+  const variant = deriveVariant(state[CHANNEL_PARAMS[channel].modify]);
+  return variant === 'none' ? null : `${deriveMode(channel, state)}${variant}`;
+}
+
+/** Distance of Modify from noon as a whole percentage of that side's travel. */
+export function modifyAmount(modify: number): number {
+  const span = modify < MODIFY_NOON ? MODIFY_NOON - PARAMS.lModify.min : PARAMS.lModify.max - MODIFY_NOON;
+  return Math.round((Math.abs(modify - MODIFY_NOON) / span) * 100);
+}
+
+export type ChannelLabels = {
+  header: string;
+  time: string;
+  modify: string;
+  modifyReadout: string;
+  alt: string;
+  hold: string;
+};
+
+/** Captions for a Channel's controls, following its derived Effect. */
+export function channelLabels(channel: Channel, state: WorkingState): ChannelLabels {
+  const name = CHANNEL_NAMES[channel];
+  const effectId = deriveEffect(channel, state);
+  if (!effectId) {
+    const mode = deriveMode(channel, state);
+    return {
+      header: `${name} · ${mode} ${MODE_NAMES[mode]} · No effect`,
+      time: 'Time',
+      modify: 'Modify',
+      modifyReadout: 'No effect',
+      alt: 'Alt',
+      hold: 'Hold',
+    };
+  }
+  const effect = EFFECTS[effectId];
+  const modify = state[CHANNEL_PARAMS[channel].modify];
+  return {
+    header: `${name} · ${effect.id} ${effect.name}`,
+    time: effect.time,
+    modify: effect.modify,
+    modifyReadout: `${effect.variant} · ${effect.modify} ${modifyAmount(modify)}%`,
+    alt: effect.alt,
+    hold: effect.hold,
+  };
+}

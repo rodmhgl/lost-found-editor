@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { PARAMS } from '../midi/map';
+import { channelLabels } from '../model/derive';
 import type { VirtualPedal } from '../midi/transport/virtual';
 
 export function VirtualPedalView({ pedal }: { pedal: VirtualPedal }) {
@@ -12,6 +13,14 @@ export function VirtualPedalView({ pedal }: { pedal: VirtualPedal }) {
         <dt>{PARAMS.mix.label}</dt>
         <dd>
           <output aria-label={PARAMS.mix.label}>{state.mix}</output>
+        </dd>
+        <dt>Left Channel</dt>
+        <dd>
+          <output aria-label="Left Channel">{channelLabels('L', state).header}</output>
+        </dd>
+        <dt>Right Channel</dt>
+        <dd>
+          <output aria-label="Right Channel">{channelLabels('R', state).header}</output>
         </dd>
       </dl>
       <h3>Message log</h3>

@@ -8,9 +8,15 @@ type Props = {
   param: ParamDef;
   value: number;
   onChange(value: number): void;
+  /** Visible caption; defaults to the parameter label. Follows the Effect for Channel knobs. */
+  caption?: string;
+  /** Visible and spoken readout; defaults to the raw value. */
+  readout?: string;
+  /** Marks noon, with A on the left and B on the right (Modify). */
+  bipolar?: boolean;
 };
 
-export function Knob({ param, value, onChange }: Props) {
+export function Knob({ param, value, onChange, caption, readout, bipolar }: Props) {
   const drag = useRef<{ startY: number; startValue: number } | null>(null);
 
   const change = (next: number) => {
@@ -49,6 +55,7 @@ export function Knob({ param, value, onChange }: Props) {
         aria-valuemin={param.min}
         aria-valuemax={param.max}
         aria-valuenow={value}
+        aria-valuetext={readout}
         title={param.help}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -58,11 +65,18 @@ export function Knob({ param, value, onChange }: Props) {
       >
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
           <circle r="40" className="knob-body" />
+          {bipolar && (
+            <>
+              <line y1="-42" y2="-49" className="knob-noon" />
+              <text x="-44" y="46" className="knob-side">A</text>
+              <text x="36" y="46" className="knob-side">B</text>
+            </>
+          )}
           <line y1="-12" y2="-36" className="knob-pointer" transform={`rotate(${angle})`} />
         </svg>
       </div>
-      <div className="knob-label">{param.label}</div>
-      <div className="knob-value">{value}</div>
+      <div className="knob-label">{caption ?? param.label}</div>
+      <div className="knob-value">{readout ?? value}</div>
     </div>
   );
 }

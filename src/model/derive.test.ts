@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { CHANNEL_PARAMS, PARAMS } from '../midi/map';
+import { channelLabels, deriveEffect, deriveMode, deriveVariant, type Channel } from './derive';
+import { EFFECTS } from './effects';
+import { defaultWorkingState, type WorkingState } from './state';
+
+function channelState(channel: Channel, pos: number, swap: boolean, modify: number): WorkingState {
+  const c = CHANNEL_PARAMS[channel];
+  return { ...defaultWorkingState(), [c.toggle]: pos, [c.swap]: swap ? 127 : 0, [c.modify]: modify };
+}
+
+const modifyRegions = [
+  { region: 'below noon', modify: 20, variant: 'A' },
+  { region: 'noon', modify: 64, variant: 'none' },
+  { region: 'above noon', modify: 90, variant: 'B' },
+] as const;
+
+const cases = (['L', 'R'] as const).flatMap((channel) =>
+  ([1, 2, 3] as const).flatMap((pos) =>
+    [false, true].flatMap((swap) =>
+      modifyRegions.map(({ region, modify, variant }) => {
+        const leftSet = channel === 'L' ? !swap : swap;
+        const mode = leftSet ? pos : pos + 3;
+        return { channel, pos, swap, region, modify, mode, variant };
+      }),
+    ),
+  ),
+);
+
+describe('deriveMode / deriveVariant / deriveEffect', () => {
+  it.each(cases)(
+    '$channel toggle $pos, Swap $swap, Modify $region → Mode $mode, Variant $variant',
+    ({ channel, pos, swap, modify, mode, variant }) => {
+      const state = channelState(channel, pos, swap, modify);
+
+      expect(deriveMode(channel, state)).toBe(mode);
+      expect(deriveVariant(modify)).toBe(variant);
+      expect(deriveEffect(channel, state)).toBe(variant === 'none' ? null : `${mode}${variant}`);
+    },
+  );
+
+  it('crosses over at a single noon value: 63 is A, 64 is none, 65 is B', () => {
+    expect(deriveVariant(0)).toBe('A');
+    expect(deriveVariant(63)).toBe('A');
+    expect(deriveVariant(64)).toBe('none');
+    expect(deriveVariant(65)).toBe('B');
+    expect(deriveVariant(127)).toBe('B');
+  });
+
+  it('one Channel’s controls never affect the other Channel', () => {
+    const state = { ...channelState('L', 3, true, 100), rModeToggle: 2, rModify: 10 };
+
+    expect(deriveEffect('L', state)).toBe('6B');
+    expect(deriveEffect('R', state)).toBe('5A');
+  });
+});
+
+describe('channelLabels', () => {
+  const effectCases = (['L', 'R'] as const).flatMap((channel) =>
+    Object.values(EFFECTS).map((effect) => ({ channel, ...effect })),
+  );
+
+  it.each(effectCases)('$channel $id $name: header, TIME, MODIFY, ALT and Hold follow the Effect', (effect) => {
+    const { channel } = effect;
+    const variantModify = effect.variant === 'A' ? 20 : 90;
+    const swap = channel === 'L' ? effect.mode > 3 : effect.mode <= 3;
+    const state = channelState(channel, ((effect.mode - 1) % 3) + 1, swap, variantModify);
+
+    const labels = channelLabels(channel, state);
+
+    expect(labels.header).toBe(`${channel === 'L' ? 'LEFT' : 'RIGHT'} · ${effect.id} ${effect.name}`);
+    expect(labels.time).toBe(effect.time);
+    expect(labels.modify).toBe(effect.modify);
+    expect(labels.alt).toBe(effect.alt);
+    expect(labels.hold).toBe(effect.hold);
+  });
+
+  it('reads Variant and amount on the MODIFY readout', () => {
+    expect(channelLabels('L', channelState('L', 1, false, 90)).modifyReadout).toBe('B · Decay 41%');
+    expect(channelLabels('L', channelState('L', 1, false, 127)).modifyReadout).toBe('B · Decay 100%');
+    expect(channelLabels('L', channelState('L', 1, false, 0)).modifyReadout).toBe('A · Decay 100%');
+    expect(channelLabels('L', channelState('L', 1, false, 32)).modifyReadout).toBe('A · Decay 50%');
+  });
+
+  it('shows the Mode and "No effect" at noon, with generic captions', () => {
+    const labels = channelLabels('R', channelState('R', 2, false, 64));
+
+    expect(labels.header).toBe('RIGHT · 5 Synth · No effect');
+    expect(labels.modifyReadout).toBe('No effect');
+    expect(labels.time).toBe('Time');
+    expect(labels.modify).toBe('Modify');
+    expect(labels.alt).toBe('Alt');
+    expect(labels.hold).toBe('Hold');
+  });
+
+  it('relabels when Swap flips', () => {
+    const before = channelLabels('L', channelState('L', 3, false, 90));
+    const after = channelLabels('L', channelState('L', 3, true, 90));
+
+    expect(before.header).toBe('LEFT · 3B Spectral Modulator');
+    expect(after.header).toBe('LEFT · 6B Gen Lite');
+  });
+});
+
+describe('Working State', () => {
+  it('holds raw controls only: no mode or variant field', () => {
+    const keys = Object.keys(defaultWorkingState()).map((k) => k.toLowerCase());
+
+    expect(keys.filter((k) => k.endsWith('mode') || k.includes('variant'))).toEqual([]);
+    expect(Object.keys(defaultWorkingState()).sort()).toEqual(Object.keys(PARAMS).sort());
+  });
+});

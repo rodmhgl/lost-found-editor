@@ -54,3 +54,36 @@ describe('Virtual Pedal transport', () => {
     ]);
   });
 });
+
+describe('Virtual Pedal: Channel Effects', () => {
+  it('decodes toggles the way the pedal does: 0/1 → position 1, ≥3 → position 3', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 21, 0]);
+    expect(pedal.getSnapshot().state.lModeToggle).toBe(1);
+    pedal.send([0xb1, 21, 100]);
+    expect(pedal.getSnapshot().state.lModeToggle).toBe(3);
+  });
+
+  it('decodes any non-zero Swap value as on', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 74, 1]);
+
+    expect(pedal.getSnapshot().state.lSwap).toBe(127);
+  });
+
+  it('logs the derived Effect and amount for Modify', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 21, 2]);
+    pedal.send([0xb1, 17, 90]);
+    pedal.send([0xb1, 19, 64]);
+
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'CC 21 = 2 → L Mode toggle → Mode 2',
+      'CC 17 = 90 → L Modify → 2B, 41%',
+      'CC 19 = 64 → R Modify → No effect',
+    ]);
+  });
+});

@@ -25,3 +25,37 @@ describe('applyAction: setParam', () => {
     expect(frac.state.mix).toBe(64);
   });
 });
+
+describe('applyAction: Channel controls', () => {
+  const ctx = { midiChannel: 2 };
+
+  it.each([
+    ['lTime', 14, 10],
+    ['rTime', 16, 20],
+    ['lModify', 17, 90],
+    ['rModify', 19, 30],
+    ['lModeToggle', 21, 3],
+    ['rModeToggle', 23, 2],
+    ['lSwap', 74, 127],
+    ['rSwap', 75, 0],
+  ] as const)('%s sends CC %i = %i on MIDI channel 2', (id, cc, value) => {
+    const result = applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx);
+
+    expect(result.messages).toEqual([[0xb1, cc, value]]);
+    expect(result.state[id]).toBe(value);
+  });
+
+  it('sends Mode toggles only as positions 1/2/3', () => {
+    const low = applyAction(defaultWorkingState(), { type: 'setParam', id: 'lModeToggle', value: 0 }, ctx);
+    const high = applyAction(defaultWorkingState(), { type: 'setParam', id: 'rModeToggle', value: 9 }, ctx);
+
+    expect(low.messages).toEqual([[0xb1, 21, 1]]);
+    expect(high.messages).toEqual([[0xb1, 23, 3]]);
+  });
+
+  it('sends Swap dips only as 0 or 127', () => {
+    const on = applyAction(defaultWorkingState(), { type: 'setParam', id: 'lSwap', value: 1 }, ctx);
+
+    expect(on.messages).toEqual([[0xb1, 74, 127]]);
+  });
+});

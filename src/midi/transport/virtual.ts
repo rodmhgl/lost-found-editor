@@ -1,7 +1,8 @@
+import { deriveEffect, deriveMode, modifyAmount } from '../../model/derive';
 import { defaultWorkingState, type WorkingState } from '../../model/state';
 import { decode } from '../decode';
 import type { MidiMessage } from '../encode';
-import { DEFAULT_MIDI_CHANNEL, paramByCc, type ParamId } from '../map';
+import { CHANNEL_PARAMS, DEFAULT_MIDI_CHANNEL, clampToParam, paramByCc, type ParamDef, type ParamId } from '../map';
 import type { MidiPort, MidiTransport } from './types';
 
 export const VIRTUAL_PEDAL_PORT: MidiPort = { id: 'virtual-pedal', name: 'Virtual Pedal' };
@@ -13,6 +14,19 @@ export type VirtualPedalSnapshot = { state: WorkingState; log: LogEntry[] };
 export interface VirtualPedal extends MidiTransport {
   getSnapshot(): VirtualPedalSnapshot;
   subscribe(cb: () => void): () => void;
+}
+
+/** What a Channel control now selects, e.g. " → Mode 2" or " → 2B, 41%". */
+function channelEffectNote(param: ParamDef, state: WorkingState): string {
+  for (const channel of ['L', 'R'] as const) {
+    const c = CHANNEL_PARAMS[channel];
+    if (param.id === c.modify) {
+      const effect = deriveEffect(channel, state);
+      return effect ? ` → ${effect}, ${modifyAmount(state[c.modify])}%` : ' → No effect';
+    }
+    if (param.id === c.toggle || param.id === c.swap) return ` → Mode ${deriveMode(channel, state)}`;
+  }
+  return '';
 }
 
 /** A simulated pedal that decodes every message it is sent (SPEC.md §5.3). */
@@ -31,8 +45,8 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
     } else if (msg.kind === 'cc') {
       const param = paramByCc(msg.cc);
       if (param) {
-        state = { ...state, [param.id as ParamId]: msg.value };
-        text = `CC ${msg.cc} = ${msg.value} → ${param.label}`;
+        state = { ...state, [param.id as ParamId]: clampToParam(param, msg.value) };
+        text = `CC ${msg.cc} = ${msg.value} → ${param.label}${channelEffectNote(param, state)}`;
       } else {
         text = `CC ${msg.cc} = ${msg.value} → (not in MIDI map)`;
       }
