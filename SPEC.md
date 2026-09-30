@@ -383,24 +383,16 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
 
 Raw controls only (ADR 0001). Mode, Variant and Effect are derived by pure functions.
 
+The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` in `map.ts`), one number per param. Every param in the map so far is preset-scoped; global and performance params must be kept out of the Working State when they are added. Each value is the raw value the editor sends:
+
+- knobs and Hidden Options: 0–127
+- 3-position toggles (Mode toggles, Routing, Spread): position 1 / 2 / 3
+- switches (dips): 0 = off, 127 = on
+
+There are no nested per-Channel objects and no booleans. A Channel's controls are found through `CHANNEL_PARAMS` in `map.ts` (e.g. `L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' }`). The Preset file format is a separate decision, made in M4; `schema.ts` may translate between it and this in-memory shape.
+
 ```ts
-type TogglePos = 1 | 2 | 3;
-type ChannelState = {
-  togglePos: TogglePos;   // CC 21 / 23
-  time: number;           // 0–127
-  modify: number;         // 0–127; Variant derived from side of noon
-  alt: number; eq: number;
-  engaged: boolean;       // footswitch
-  subdivision: number;    // 0–12
-};
-type WorkingState = {       // == Preset contents
-  left: ChannelState; right: ChannelState;
-  mix: number; blend: number; routing: TogglePos;
-  spill: number; glue: number; wetVolume: number; rampSpeed: number;
-  spread: TogglePos;
-  dips: { ramp: { lTime; lModify; blend; rModify; rTime; bounce; sweepTop; polarityReverse: boolean };
-          custom: { miso; spread; latch; lSwap; rSwap; unsync; trails; bank: boolean } };
-};
+type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
 type GlobalSettings = { midiChannel: number; dryKill: boolean; clockListen: boolean; /* + editor settings */ };
 type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
 type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
