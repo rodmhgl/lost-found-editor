@@ -3,6 +3,7 @@ import { useEditorStore, virtualPedal } from '../store/editorStore';
 import { ConnectionBar } from './ConnectionBar';
 import { ChannelPanel } from './panels/ChannelPanel';
 import { Knob } from './Knob';
+import { RawMidiPanel } from './RawMidiPanel';
 import { VirtualPedalView } from './VirtualPedalView';
 
 export function App() {
@@ -13,6 +14,7 @@ export function App() {
     <main className="app">
       <h1>Lost+Found Editor</h1>
       <ConnectionBar />
+      <RawMidiPanel />
       <section className="panel editor" aria-label="Editor">
         <ChannelPanel channel="L" state={working} setParam={setParam} />
         <div className="center-controls">

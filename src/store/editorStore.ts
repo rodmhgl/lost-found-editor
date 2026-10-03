@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { DEFAULT_MIDI_CHANNEL, type ParamId } from '../midi/map';
+import { controlChange, programChange, type MidiMessage } from '../midi/encode';
+import { DEFAULT_MIDI_CHANNEL, clampToParam, paramByCc, type ParamId } from '../midi/map';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal } from '../midi/transport/virtual';
 import type { MidiPort } from '../midi/transport/types';
 import { requestWebMidi, type WebMidi } from '../midi/transport/webmidi';
@@ -10,6 +11,8 @@ export const virtualPedal = createVirtualPedal();
 
 /** How long the Test button holds the R Footswitch on, so the LED change is visible. */
 const TEST_HOLD_MS = 600;
+
+export type RawMessage = { kind: 'cc'; cc: number; value: number } | { kind: 'pc'; program: number };
 
 export type WebMidiStatus = 'pending' | 'available' | 'unavailable';
 
@@ -22,6 +25,8 @@ type EditorStore = {
   outputs: MidiPort[];
   outputId: string;
   setParam(id: ParamId, value: number): void;
+  /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
+  sendRaw(msg: RawMessage): void;
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
   isOutputConnected(): boolean;
@@ -37,11 +42,18 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   outputs: [VIRTUAL_PEDAL_PORT],
   outputId: VIRTUAL_PEDAL_PORT.id,
   setParam(id, value) {
-    const { working, midiChannel, outputId, webMidi } = get();
+    const { working, midiChannel } = get();
     const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel });
     set({ working: result.state });
-    const send = outputId === VIRTUAL_PEDAL_PORT.id ? virtualPedal.send : webMidi?.send;
-    result.messages.forEach((m) => send?.(m));
+    result.messages.forEach((m) => sendToOutput(m));
+  },
+  sendRaw(msg) {
+    const { working, midiChannel } = get();
+    if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
+    // Send exactly what was typed; mirror a mapped CC into the Working State as the pedal would read it.
+    const param = paramByCc(msg.cc);
+    if (param) set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
+    sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
   },
   setMidiChannel(midiChannel) {
     set({ midiChannel });
@@ -65,6 +77,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     return webMidiRequest;
   },
 }));
+
+function sendToOutput(bytes: MidiMessage) {
+  const { outputId, webMidi } = useEditorStore.getState();
+  if (outputId === VIRTUAL_PEDAL_PORT.id) virtualPedal.send(bytes);
+  else webMidi?.send(bytes);
+}
 
 /** Shared so React StrictMode's double effect asks the browser only once. */
 let webMidiRequest: Promise<void> | undefined;

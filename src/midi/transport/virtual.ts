@@ -40,8 +40,12 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
     let { state } = snapshot;
     let text: string;
 
-    if (msg.kind === 'cc' && msg.midiChannel !== midiChannel) {
-      text = `CC ${msg.cc} = ${msg.value} on MIDI channel ${msg.midiChannel} → ignored (pedal listens on MIDI channel ${midiChannel})`;
+    if (msg.kind !== 'unknown' && msg.midiChannel !== midiChannel) {
+      const what = msg.kind === 'cc' ? `CC ${msg.cc} = ${msg.value}` : `PC ${msg.program}`;
+      text = `${what} on MIDI channel ${msg.midiChannel} → ignored (pedal listens on MIDI channel ${midiChannel})`;
+    } else if (msg.kind === 'pc') {
+      // Slot contents are not simulated yet (Slots and Slot Map, #15).
+      text = msg.program === 0 ? 'PC 0 → Live' : `PC ${msg.program} → recall Slot ${msg.program}`;
     } else if (msg.kind === 'cc') {
       const param = paramByCc(msg.cc);
       if (param) {

@@ -86,4 +86,18 @@ describe('Virtual Pedal: Channel Effects', () => {
       'CC 19 = 64 → R Modify → No effect',
     ]);
   });
+
+  it('logs Program Changes as Live or a Slot recall, and ignores other MIDI channels', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xc1, 0]);
+    pedal.send([0xc1, 5]);
+    pedal.send([0xc4, 5]);
+
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'PC 0 → Live',
+      'PC 5 → recall Slot 5',
+      'PC 5 on MIDI channel 5 → ignored (pedal listens on MIDI channel 2)',
+    ]);
+  });
 });
