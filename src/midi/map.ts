@@ -150,6 +150,20 @@ export const PARAMS = {
     default: 0,
     help: 'Gives the Right Channel the left-hand Modes 1–3.',
   },
+  rFootswitch: {
+    id: 'rFootswitch',
+    label: 'R Footswitch',
+    cc: 102,
+    kind: 'switch',
+    values: SWITCH_VALUES,
+    group: 'footswitch',
+    // Whether footswitch states are saved per Slot is unverified (docs/hardware-checks.md #7).
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Turns the Right Channel on or off.',
+  },
 } as const satisfies Record<string, ParamDef>;
 
 export type ParamId = keyof typeof PARAMS;

@@ -1,5 +1,6 @@
 import { PARAMS } from '../midi/map';
 import { useEditorStore, virtualPedal } from '../store/editorStore';
+import { ConnectionBar } from './ConnectionBar';
 import { ChannelPanel } from './panels/ChannelPanel';
 import { Knob } from './Knob';
 import { VirtualPedalView } from './VirtualPedalView';
@@ -11,6 +12,7 @@ export function App() {
   return (
     <main className="app">
       <h1>Lost+Found Editor</h1>
+      <ConnectionBar />
       <section className="panel editor" aria-label="Editor">
         <ChannelPanel channel="L" state={working} setParam={setParam} />
         <div className="center-controls">
