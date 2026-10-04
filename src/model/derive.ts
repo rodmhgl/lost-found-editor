@@ -42,7 +42,8 @@ export function modifyAmount(modify: number): number {
 export type Routing = (typeof PARAMS.routing.values)[number]['label'];
 
 export function deriveRouting(state: Pick<WorkingState, 'routing'>): Routing {
-  return PARAMS.routing.values.find((v) => v.value === state.routing)?.label ?? 'L→R';
+  const { values } = PARAMS.routing;
+  return (values.find((v) => v.value === state.routing) ?? values.find((v) => v.value === PARAMS.routing.default)!).label;
 }
 
 /** What Blend sets: in series the second effect's level, in parallel the L/R balance (SPEC.md §3.3). */

@@ -4,8 +4,8 @@ import type { ParamDef } from '../midi/map';
 type Props = {
   param: ParamDef;
   on: boolean;
-  /** The Effect's Hold name, e.g. "Freeze". */
-  name: string;
+  /** The Effect's Hold name, e.g. "Freeze"; null while Modify sits at noon (no Effect). */
+  name: string | null;
   onChange(on: boolean): void;
 };
 
@@ -28,6 +28,7 @@ export function HoldButton({ param, on, name, onChange }: Props) {
   };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     press();
   };
@@ -52,7 +53,7 @@ export function HoldButton({ param, on, name, onChange }: Props) {
       onKeyUp={(e) => isHoldKey(e) && release()}
       onBlur={release}
     >
-      Hold · {name}
+      {name ? `Hold · ${name}` : 'Hold'}
     </button>
   );
 }

@@ -1,5 +1,5 @@
 import { CHANNEL_PARAMS, PARAMS, type PresetParamId } from '../../midi/map';
-import { channelLabels, deriveMode, type Channel } from '../../model/derive';
+import { channelLabels, deriveEffect, deriveMode, type Channel } from '../../model/derive';
 import { MODE_NAMES } from '../../model/effects';
 import type { PerformanceState, WorkingState } from '../../model/state';
 import { DipSwitch } from '../DipSwitch';
@@ -69,7 +69,7 @@ export function ChannelPanel({ channel, state, performance, setParam, setHold }:
         <HoldButton
           param={c.hold}
           on={performance[c.hold.id]}
-          name={labels.hold === 'Hold' ? '—' : labels.hold}
+          name={deriveEffect(channel, state) ? labels.hold : null}
           onChange={(on) => setHold(channel, on)}
         />
       </div>
