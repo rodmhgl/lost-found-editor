@@ -14,4 +14,4 @@ Facts the manuals don't settle. Must be resolved on a real pedal before M4 (Pres
 | 8 | Is Clock Listen (CC 51) global or per Slot? | Global Settings | |
 | 9 | Factory presets: two (MIDI manual) or four incl. Bank (pedal manual)? | Slot Map defaults | |
 | 10 | Does CC 104 (Alt Menu) change how physical knobs behave, and is it needed at all from the editor? | Hidden Options | |
-| 11 | PC 0 is documented as "Live", but while testing #3 it put the pedal in full bypass. Is it bypass, or Live while the pedal was already bypassed? | Live, Sync Status, MIDI channel wizard | |
+| 11 | PC 0 is documented as "Live", but while testing #3 it put the pedal in full bypass. Is it bypass, or Live while the pedal was already bypassed? | Live, Sync Status, MIDI channel wizard | Live. The pedal was already bypassed; PC 0 does not change bypass state. |
