@@ -170,7 +170,7 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | --- | --- | --- |
 | R Footswitch | 102 | 0 off / ≥1 on |
 | L Footswitch | 103 | 0 off / ≥1 on |
-| Alt Menu (= holding both switches) | 104 | 0 exit / ≥1 enter (purpose for the editor: hardware check #10) |
+| Alt Menu (= holding both switches) | 104 | 0 exit / ≥1 enter. Switches the physical knobs to Hidden Options. The editor never sends it: Hidden Option CCs work without it (hardware check #10). Available only from the Raw MIDI panel. |
 | L Hold (= holding left switch) | 105 | 0 off / ≥1 on |
 | R Hold (= holding right switch) | 106 | 0 off / ≥1 on |
 

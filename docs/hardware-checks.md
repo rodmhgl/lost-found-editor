@@ -13,5 +13,5 @@ Facts the manuals don't settle. Must be resolved on a real pedal before M4 (Pres
 | 7 | Are footswitch states, subdivisions, Spill/Glue/EQ/Alt, Spread saved per Slot? | Preset contents | |
 | 8 | Is Clock Listen (CC 51) global or per Slot? | Global Settings | |
 | 9 | Factory presets: two (MIDI manual) or four incl. Bank (pedal manual)? | Slot Map defaults | Four (pedal manual is right). Slots 1 and 2 hold End Credits and Light Sleeper; Slots 3 and 4 hold Synth Tower and Candy. Which Slot holds which was not recorded. |
-| 10 | Does CC 104 (Alt Menu) change how physical knobs behave, and is it needed at all from the editor? | Hidden Options | |
+| 10 | Does CC 104 (Alt Menu) change how physical knobs behave, and is it needed at all from the editor? | Hidden Options | Yes: CC 104 ≥1 makes the physical knobs control Hidden Options, like holding both footswitches. The editor doesn't need it, since Hidden Option CCs (e.g. CC 28 Glue) work directly without it. |
 | 11 | PC 0 is documented as "Live", but while testing #3 it put the pedal in full bypass. Is it bypass, or Live while the pedal was already bypassed? | Live, Sync Status, MIDI channel wizard | Live. The pedal was already bypassed; PC 0 does not change bypass state. |
