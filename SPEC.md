@@ -87,7 +87,7 @@ Because MODIFY selects the Variant, its label shows both parts, e.g. "B · Decay
 - **MIX:** dry vs. total wet. While ramping on the pedal, the physical MIX knob controls ramp speed. The editor has a separate Ramp Speed CC, so it shows both.
 - **BLEND:** in series, the level of the *second* effect; in parallel, the L/R balance.
 - **ROUTING:** L→R (series) · L+R (parallel) · R→L (series).
-- **Preset toggle:** reaches the **Toggle Slots**. The pedal prints "PRESET 1 / LIVE / PRESET 2" from left to right, but **Slot 1 = toggle right** and **Slot 2 = toggle left**. The UI always says "Slot 1 · Toggle Right" and "Slot 2 · Toggle Left", and never "Preset 1/2". The BANK dip adds two more Toggle Slots; which Slot numbers they use is unverified (hardware check #3).
+- **Preset toggle:** reaches the **Toggle Slots**. The pedal prints "PRESET 1 / LIVE / PRESET 2" from left to right, but **Slot 1 = toggle right** and **Slot 2 = toggle left**. The UI always says "Slot 1 · Toggle Right" and "Slot 2 · Toggle Left", and never "Preset 1/2". With the BANK dip on, the toggle reaches **Slot 3 = toggle left** and **Slot 4 = toggle right** (sides swapped compared with Slots 1/2; hardware check #3). The UI labels them "Slot 3 · Toggle Left (Bank)" and "Slot 4 · Toggle Right (Bank)".
 
 ### 3.4 Hidden Options
 
@@ -228,8 +228,8 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 ### 4.7 Program Change & Slots
 
-- **122 Slots.** Slots 1 and 2 are the Toggle Slots (1 = toggle right, 2 = toggle left). The MIDI manual says only these two hold factory presets. The pedal manual lists two more in the Bank (hardware check #9).
-- **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode.
+- **122 Slots.** Slots 1–4 are the Toggle Slots (1 = toggle right, 2 = toggle left; with Bank on, 3 = toggle left, 4 = toggle right). PC n always recalls Slot n: the Bank dip does not remap PCs, and recalling a Slot does not change the Bank dip. The MIDI manual says only Slots 1 and 2 hold factory presets. The pedal manual lists two more in the Bank (hardware check #9).
+- **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode (MIDI manual; one test showed full bypass instead, hardware check #11).
 - **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. Whether a save captures values sent over MIDI is hardware check #4.
 - **Set pedal MIDI channel:** power up while holding both footswitches; the pedal adopts the MIDI channel of the **first Program Change** it receives. The editor provides a wizard that walks through this and then sends PC 0 on the chosen MIDI channel.
 - The manual documents no SysEx, preset dump or MIDI out/thru. Assume none.
@@ -321,7 +321,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 ### 5.7 Slots and Slot Map
 
-- A 122-Slot grid. Slot 1 is labelled "Toggle Right" and Slot 2 "Toggle Left".
+- A 122-Slot grid. Slot 1 is labelled "Toggle Right", Slot 2 "Toggle Left", Slot 3 "Toggle Left (Bank)" and Slot 4 "Toggle Right (Bank)".
 - **Recall on pedal:** send PC n. The Working State becomes the Slot Map snapshot if there is one; Sync Status follows §5.2.
 - **Store to pedal:** Send All, then CC 111 = n. The user confirms before any overwrite.
 - **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset's `params` differ from the snapshot (a Rename or notes edit does not count), the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
