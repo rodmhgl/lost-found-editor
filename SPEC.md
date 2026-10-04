@@ -228,7 +228,7 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 ### 4.7 Program Change & Slots
 
-- **122 Slots.** Slots 1–4 are the Toggle Slots (1 = toggle right, 2 = toggle left; with Bank on, 3 = toggle left, 4 = toggle right). PC n always recalls Slot n: the Bank dip does not remap PCs, and recalling a Slot does not change the Bank dip. The MIDI manual says only Slots 1 and 2 hold factory presets. The pedal manual lists two more in the Bank (hardware check #9).
+- **122 Slots.** Slots 1–4 are the Toggle Slots (1 = toggle right, 2 = toggle left; with Bank on, 3 = toggle left, 4 = toggle right). PC n always recalls Slot n: the Bank dip does not remap PCs, and recalling a Slot does not change the Bank dip. Slots 1–4 ship with the four factory presets listed in the pedal manual, two per bank (the MIDI manual says two; hardware check #9).
 - **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode. It does not change bypass state, so a bypassed pedal stays bypassed (hardware check #11).
 - **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. Whether a save captures values sent over MIDI is hardware check #4.
 - **Set pedal MIDI channel:** power up while holding both footswitches; the pedal adopts the MIDI channel of the **first Program Change** it receives. The editor provides a wizard that walks through this and then sends PC 0 on the chosen MIDI channel.
