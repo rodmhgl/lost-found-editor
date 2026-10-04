@@ -14,7 +14,7 @@ test('L toggle, L Modify and L Swap relabel the Left Channel', async ({ page }) 
   await modify.focus();
   for (let i = 0; i < 26; i++) await modify.press('ArrowUp');
   await expect(modify).toHaveAttribute('aria-valuenow', '90');
-  await expect(modify).toHaveAttribute('aria-valuetext', 'B · Depth 41%');
+  await expect(modify).toHaveAttribute('aria-valuetext', 'B · Depth 36%');
   await expect(leftHeader).toHaveText('LEFT · 3B Spectral Modulator');
 
   await editor.getByRole('switch', { name: 'L Swap' }).click();

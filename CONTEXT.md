@@ -17,7 +17,7 @@ One of six effect types, 1–6: Reverb, Pitch, Warp (left set), Delay, Synth, Be
 _Avoid_: Family, algorithm, program
 
 **Variant**:
-A or B within a Mode. Not set independently: it is determined by the Channel's Modify value (below noon = A, above noon = B, noon = no effect).
+A or B within a Mode. Not set independently: it is determined by the Channel's Modify value (below noon = A, above noon = B, noon = no effect; noon is the dead zone 58–69).
 _Avoid_: Version, flavor
 
 **Effect**:
@@ -25,7 +25,7 @@ One of the 12 Mode + Variant combinations, e.g. "2B Pitch Repeater". Determines 
 _Avoid_: Algorithm
 
 **Modify**:
-A bipolar knob per Channel that selects the Variant (which side of noon) and its amount (distance from noon).
+A bipolar knob per Channel that selects the Variant (which side of noon) and its amount (distance past the noon dead zone).
 
 **Hold**:
 The Effect-specific secondary function engaged by holding a Channel's footswitch (Freeze, Pause, Infinite, etc.).

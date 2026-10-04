@@ -20,11 +20,15 @@ export type ParamDef = {
   help: string;
 };
 
-/**
- * Modify value treated as noon: below is Variant A, above is Variant B, exactly noon is no effect.
- * Assumed; the real crossover and dead-zone width are unverified (docs/hardware-checks.md #2).
- */
+/** Modify's default and knob reset value: the middle of the noon dead zone. */
 export const MODIFY_NOON = 64;
+
+/**
+ * Modify's noon dead zone, inclusive: no effect. Below it is Variant A, above it Variant B.
+ * Measured on hardware (docs/hardware-checks.md #2): 57 is A, 58–69 no effect, 70 is B.
+ */
+export const MODIFY_NOON_MIN = 58;
+export const MODIFY_NOON_MAX = 69;
 
 const TOGGLE_POSITIONS = [
   { label: 'Position 1', value: 1 },
@@ -84,7 +88,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
-    help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance from noon is the amount.',
+    help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   rModify: {
     id: 'rModify',
@@ -96,7 +100,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
-    help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance from noon is the amount.',
+    help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   lModeToggle: {
     id: 'lModeToggle',
