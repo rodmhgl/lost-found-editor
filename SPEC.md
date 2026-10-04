@@ -174,7 +174,7 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | L Hold (= holding left switch) | 105 | 0 off / ≥1 on |
 | R Hold (= holding right switch) | 106 | 0 off / ≥1 on |
 
-Whether Hold over MIDI behaves as momentary or latched, and how the Latch dip affects that, is hardware check #6.
+CC 105/106 set Hold directly: ≥1 engages Hold and it stays on until 0 releases it. The Latch dip has no effect over MIDI (hardware check #6).
 
 ### 4.5 Dip switches (0 off / ≥1 on)
 
@@ -196,7 +196,7 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 | Function | CC | Value |
 | --- | --- | --- |
 | MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow |
-| Stop Ramping | 52 | Manual: 0 = on (stopped), ≥1 = off. The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. **Polarity: hardware check #1.** |
+| Stop Ramping | 52 | 0 = on (ramp stopped), ≥1 = off (ramp runs); confirmed on hardware (check #1). The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. |
 | L Tap Subdivision | 53 | enum below |
 | R Tap Subdivision | 54 | enum below |
 | Factory Reset | 56 | any value (confirm dialog!) |
@@ -259,7 +259,7 @@ A single indicator shows how far the editor trusts that the Working State matche
 | **Possibly Stale** | On app launch or reconnect, and after going Live (PC 0) |
 | **Unknown** | After a pedal Random trigger (CC 112–114), or after recalling a Slot with no Slot Map entry |
 
-Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Hardware check #5 (knob pickup) may add rules.
+Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Physical knobs jump: touching one takes over at once, overriding the MIDI value (hardware check #5). The pedal sends no MIDI, so the editor can't detect this, and In Sync always means "In Sync unless the pedal's controls have been touched".
 
 ### 5.3 Virtual Pedal
 
@@ -276,7 +276,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 - **Top row:** L Time · Mix · R Time. **Middle row:** L Modify · Blend · R Modify. Modify knobs are bipolar, with A on the left, B on the right and noon marked.
 - **Toggles:** L Mode toggle · Routing · R Mode toggle. Each shows its position and the derived Mode.
-- **Footswitches:** L and R bypass buttons, plus Hold buttons (behaviour depends on hardware check #6).
+- **Footswitches:** L and R bypass buttons, plus Hold buttons. Hold over MIDI is a level (§4.4), so the editor decides whether its Hold buttons act momentary or latched.
 - **Dynamic labels:** TIME/MODIFY/ALT captions, help text and Hold names follow each Channel's derived Effect.
 - The active Effect is shown prominently per Channel (e.g. "LEFT · 2B Pitch Repeater").
 - A small SVG routing diagram shows L→R / L+R / R→L and whether Spill is active.
