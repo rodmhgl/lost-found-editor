@@ -16,7 +16,7 @@ export interface VirtualPedal extends MidiTransport {
   subscribe(cb: () => void): () => void;
 }
 
-/** What a Channel control now selects, e.g. " → Mode 2" or " → 2B, 41%". */
+/** What a Channel control now selects, e.g. " → Mode 2" or " → 2B, 36%". */
 function channelEffectNote(param: ParamDef, state: WorkingState): string {
   for (const channel of ['L', 'R'] as const) {
     const c = CHANNEL_PARAMS[channel];

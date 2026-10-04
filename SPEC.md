@@ -266,7 +266,7 @@ Editing a single parameter keeps the current status and never upgrades Unknown t
 A selectable MIDI output that works in place of real hardware and ships in the app as a diagnostic tool.
 
 - Decodes every sent message into a simulated pedal state and shows its knobs, toggles, dips, LEDs and derived Effect per Channel.
-- Keeps a decoded message log, e.g. `CC 17 = 90 → L Modify → 2B, 41%`.
+- Keeps a decoded message log, e.g. `CC 17 = 90 → L Modify → 2B, 36%`.
 - Where real pedal behaviour is unverified (`docs/hardware-checks.md`), it uses the assumptions in this spec and labels them "assumed".
 - Also serves as the test transport for Vitest and Playwright.
 

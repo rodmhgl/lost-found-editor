@@ -25,7 +25,7 @@ One of the 12 Mode + Variant combinations, e.g. "2B Pitch Repeater". Determines 
 _Avoid_: Algorithm
 
 **Modify**:
-A bipolar knob per Channel that selects the Variant (which side of noon) and its amount (distance from noon).
+A bipolar knob per Channel that selects the Variant (which side of noon) and its amount (distance past the noon dead zone).
 
 **Hold**:
 The Effect-specific secondary function engaged by holding a Channel's footswitch (Freeze, Pause, Infinite, etc.).
