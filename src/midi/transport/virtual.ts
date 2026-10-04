@@ -1,23 +1,25 @@
-import { deriveEffect, deriveMode, modifyAmount } from '../../model/derive';
-import { defaultWorkingState, type WorkingState } from '../../model/state';
+import { channelLabels, deriveEffect, deriveMode, deriveRouting, modifyAmount } from '../../model/derive';
+import { defaultPedalState, type PedalState } from '../../model/state';
 import { decode } from '../decode';
 import type { MidiMessage } from '../encode';
-import { CHANNEL_PARAMS, DEFAULT_MIDI_CHANNEL, clampToParam, paramByCc, type ParamDef, type ParamId } from '../map';
+import { CHANNEL_PARAMS, DEFAULT_MIDI_CHANNEL, clampToParam, isOn, paramByCc, type ParamDef, type ParamId } from '../map';
 import type { MidiPort, MidiTransport } from './types';
 
 export const VIRTUAL_PEDAL_PORT: MidiPort = { id: 'virtual-pedal', name: 'Virtual Pedal' };
 
 export type LogEntry = { id: number; text: string };
 
-export type VirtualPedalSnapshot = { state: WorkingState; log: LogEntry[] };
+export type VirtualPedalSnapshot = { state: PedalState; log: LogEntry[] };
 
 export interface VirtualPedal extends MidiTransport {
   getSnapshot(): VirtualPedalSnapshot;
   subscribe(cb: () => void): () => void;
 }
 
-/** What a Channel control now selects, e.g. " → Mode 2" or " → 2B, 36%". */
-function channelEffectNote(param: ParamDef, state: WorkingState): string {
+/** What a control now does, e.g. " → Mode 2", " → 2B, 36%", " → L+R" or " → Freeze on". */
+function effectNote(param: ParamDef, state: PedalState): string {
+  if (param.id === 'routing') return ` → ${deriveRouting(state)}`;
+  const onOff = isOn(state[param.id as ParamId]) ? 'on' : 'off';
   for (const channel of ['L', 'R'] as const) {
     const c = CHANNEL_PARAMS[channel];
     if (param.id === c.modify) {
@@ -25,13 +27,15 @@ function channelEffectNote(param: ParamDef, state: WorkingState): string {
       return effect ? ` → ${effect}, ${modifyAmount(state[c.modify])}%` : ' → No effect';
     }
     if (param.id === c.toggle || param.id === c.swap) return ` → Mode ${deriveMode(channel, state)}`;
+    if (param.id === c.footswitch) return ` → ${onOff}`;
+    if (param.id === c.hold) return ` → ${channelLabels(channel, state).hold} ${onOff}`;
   }
   return '';
 }
 
 /** A simulated pedal that decodes every message it is sent (SPEC.md §5.3). */
 export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualPedal {
-  let snapshot: VirtualPedalSnapshot = { state: defaultWorkingState(), log: [] };
+  let snapshot: VirtualPedalSnapshot = { state: defaultPedalState(), log: [] };
   let nextLogId = 1;
   const listeners = new Set<() => void>();
 
@@ -50,7 +54,7 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
       const param = paramByCc(msg.cc);
       if (param) {
         state = { ...state, [param.id as ParamId]: clampToParam(param, msg.value) };
-        text = `CC ${msg.cc} = ${msg.value} → ${param.label}${channelEffectNote(param, state)}`;
+        text = `CC ${msg.cc} = ${msg.value} → ${param.label}${effectNote(param, state)}`;
       } else {
         text = `CC ${msg.cc} = ${msg.value} → (not in MIDI map)`;
       }

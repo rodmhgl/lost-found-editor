@@ -39,6 +39,17 @@ export function modifyAmount(modify: number): number {
   return 0;
 }
 
+export type Routing = (typeof PARAMS.routing.values)[number]['label'];
+
+export function deriveRouting(state: Pick<WorkingState, 'routing'>): Routing {
+  return PARAMS.routing.values.find((v) => v.value === state.routing)?.label ?? 'L→R';
+}
+
+/** What Blend sets: in series the second effect's level, in parallel the L/R balance (SPEC.md §3.3). */
+export function blendMeaning(state: Pick<WorkingState, 'routing'>): string {
+  return { 'L→R': 'R level', 'L+R': 'L/R balance', 'R→L': 'L level' }[deriveRouting(state)];
+}
+
 export type ChannelLabels = {
   header: string;
   time: string;

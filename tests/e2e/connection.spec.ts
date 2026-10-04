@@ -19,5 +19,8 @@ test('Test turns the R Footswitch on, then off', async ({ page }) => {
   await expect(page.getByLabel('Connection status')).toHaveText('Connected');
   await page.getByRole('button', { name: 'Test' }).click();
 
-  await expect(log.getByRole('listitem')).toHaveText(['CC 102 = 127 → R Footswitch', 'CC 102 = 0 → R Footswitch']);
+  await expect(log.getByRole('listitem')).toHaveText([
+    'CC 102 = 127 → R Footswitch → on',
+    'CC 102 = 0 → R Footswitch → off',
+  ]);
 });

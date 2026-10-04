@@ -276,7 +276,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 - **Top row:** L Time · Mix · R Time. **Middle row:** L Modify · Blend · R Modify. Modify knobs are bipolar, with A on the left, B on the right and noon marked.
 - **Toggles:** L Mode toggle · Routing · R Mode toggle. Each shows its position and the derived Mode.
-- **Footswitches:** L and R bypass buttons, plus Hold buttons. Hold over MIDI is a level (§4.4), so the editor decides whether its Hold buttons act momentary or latched.
+- **Footswitches:** L and R bypass buttons, plus Hold buttons. Hold over MIDI is a level (§4.4), so the editor decides whether its Hold buttons act momentary or latched. They are momentary: press-and-hold sends ≥1, and release, pointer cancel or loss of focus sends 0, like holding the footswitch.
 - **Dynamic labels:** TIME/MODIFY/ALT captions, help text and Hold names follow each Channel's derived Effect.
 - The active Effect is shown prominently per Channel (e.g. "LEFT · 2B Pitch Repeater").
 - A small SVG routing diagram shows L→R / L+R / R→L and whether Spill is active.
@@ -394,7 +394,7 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
 
 Raw controls only (ADR 0001). Mode, Variant and Effect are derived by pure functions.
 
-The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` in `map.ts`), one number per param. Every param in the map so far is preset-scoped; global and performance params must be kept out of the Working State when they are added. Each value is the raw value the editor sends:
+The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` in `map.ts`), one number per preset-scoped param (`PresetParamId`). Global and performance params (e.g. L/R Hold, CC 105/106) are in the map but kept out of the Working State; Hold lives in `PerformanceState`. Each value is the raw value the editor sends:
 
 - knobs and Hidden Options: 0–127
 - 3-position toggles (Mode toggles, Routing, Spread): position 1 / 2 / 3
