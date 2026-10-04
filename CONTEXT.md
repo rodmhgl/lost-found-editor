@@ -52,7 +52,7 @@ One of the pedal's 122 numbered memory locations.
 _Avoid_: Preset (for pedal memory), bank position
 
 **Toggle Slots**:
-The Slots reachable from the pedal's physical preset toggle: Slot 1 = toggle right, Slot 2 = toggle left (Bank dip adds two more).
+The Slots reachable from the pedal's physical preset toggle: Slot 1 = toggle right, Slot 2 = toggle left; with the Bank dip on, Slot 3 = toggle left, Slot 4 = toggle right.
 _Avoid_: "Preset 1 / Preset 2" (the pedal's printed labels, reversed relative to Slot numbers)
 
 **Live**:
@@ -67,7 +67,7 @@ The editor's belief about what each Slot contains: a snapshot of the stored stat
 _Avoid_: Shadow map
 
 **Global Settings**:
-Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill, Clock Listen.
+Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it belongs to the Preset.)
 
 **Performance Controls**:
 Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo.

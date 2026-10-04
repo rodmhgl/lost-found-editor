@@ -87,7 +87,7 @@ Because MODIFY selects the Variant, its label shows both parts, e.g. "B · Decay
 - **MIX:** dry vs. total wet. While ramping on the pedal, the physical MIX knob controls ramp speed. The editor has a separate Ramp Speed CC, so it shows both.
 - **BLEND:** in series, the level of the *second* effect; in parallel, the L/R balance.
 - **ROUTING:** L→R (series) · L+R (parallel) · R→L (series).
-- **Preset toggle:** reaches the **Toggle Slots**. The pedal prints "PRESET 1 / LIVE / PRESET 2" from left to right, but **Slot 1 = toggle right** and **Slot 2 = toggle left**. The UI always says "Slot 1 · Toggle Right" and "Slot 2 · Toggle Left", and never "Preset 1/2". The BANK dip adds two more Toggle Slots; which Slot numbers they use is unverified (hardware check #3).
+- **Preset toggle:** reaches the **Toggle Slots**. The pedal prints "PRESET 1 / LIVE / PRESET 2" from left to right, but **Slot 1 = toggle right** and **Slot 2 = toggle left**. The UI always says "Slot 1 · Toggle Right" and "Slot 2 · Toggle Left", and never "Preset 1/2". With the BANK dip on, the toggle reaches **Slot 3 = toggle left** and **Slot 4 = toggle right** (sides swapped compared with Slots 1/2; hardware check #3). The UI labels them "Slot 3 · Toggle Left (Bank)" and "Slot 4 · Toggle Right (Bank)".
 
 ### 3.4 Hidden Options
 
@@ -170,11 +170,11 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | --- | --- | --- |
 | R Footswitch | 102 | 0 off / ≥1 on |
 | L Footswitch | 103 | 0 off / ≥1 on |
-| Alt Menu (= holding both switches) | 104 | 0 exit / ≥1 enter (purpose for the editor: hardware check #10) |
+| Alt Menu (= holding both switches) | 104 | 0 exit / ≥1 enter. Switches the physical knobs to Hidden Options. The editor never sends it: Hidden Option CCs work without it (hardware check #10). Available only from the Raw MIDI panel. |
 | L Hold (= holding left switch) | 105 | 0 off / ≥1 on |
 | R Hold (= holding right switch) | 106 | 0 off / ≥1 on |
 
-Whether Hold over MIDI behaves as momentary or latched, and how the Latch dip affects that, is hardware check #6.
+CC 105/106 set Hold directly: ≥1 engages Hold and it stays on until 0 releases it. The Latch dip has no effect over MIDI (hardware check #6).
 
 ### 4.5 Dip switches (0 off / ≥1 on)
 
@@ -195,8 +195,8 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 | Function | CC | Value |
 | --- | --- | --- |
-| MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow |
-| Stop Ramping | 52 | Manual: 0 = on (stopped), ≥1 = off. The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. **Polarity: hardware check #1.** |
+| MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow. Saved per Slot (hardware check #8). |
+| Stop Ramping | 52 | 0 = on (ramp stopped), ≥1 = off (ramp runs); confirmed on hardware (check #1). The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. |
 | L Tap Subdivision | 53 | enum below |
 | R Tap Subdivision | 54 | enum below |
 | Factory Reset | 56 | any value (confirm dialog!) |
@@ -228,9 +228,9 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 ### 4.7 Program Change & Slots
 
-- **122 Slots.** Slots 1 and 2 are the Toggle Slots (1 = toggle right, 2 = toggle left). The MIDI manual says only these two hold factory presets. The pedal manual lists two more in the Bank (hardware check #9).
-- **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode.
-- **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. Whether a save captures values sent over MIDI is hardware check #4.
+- **122 Slots.** Slots 1–4 are the Toggle Slots (1 = toggle right, 2 = toggle left; with Bank on, 3 = toggle left, 4 = toggle right). PC n always recalls Slot n: the Bank dip does not remap PCs, and recalling a Slot does not change the Bank dip. Slots 1–4 ship with the four factory presets listed in the pedal manual, two per bank (the MIDI manual says two; hardware check #9).
+- **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode. It does not change bypass state, so a bypassed pedal stays bypassed (hardware check #11).
+- **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. A save captures values sent over MIDI (hardware check #4).
 - **Set pedal MIDI channel:** power up while holding both footswitches; the pedal adopts the MIDI channel of the **first Program Change** it receives. The editor provides a wizard that walks through this and then sends PC 0 on the chosen MIDI channel.
 - The manual documents no SysEx, preset dump or MIDI out/thru. Assume none.
 
@@ -259,7 +259,7 @@ A single indicator shows how far the editor trusts that the Working State matche
 | **Possibly Stale** | On app launch or reconnect, and after going Live (PC 0) |
 | **Unknown** | After a pedal Random trigger (CC 112–114), or after recalling a Slot with no Slot Map entry |
 
-Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Hardware check #5 (knob pickup) may add rules.
+Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Physical knobs jump: touching one takes over at once, overriding the MIDI value (hardware check #5). The pedal sends no MIDI, so the editor can't detect this, and In Sync always means "In Sync unless the pedal's controls have been touched".
 
 ### 5.3 Virtual Pedal
 
@@ -276,7 +276,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 - **Top row:** L Time · Mix · R Time. **Middle row:** L Modify · Blend · R Modify. Modify knobs are bipolar, with A on the left, B on the right and noon marked.
 - **Toggles:** L Mode toggle · Routing · R Mode toggle. Each shows its position and the derived Mode.
-- **Footswitches:** L and R bypass buttons, plus Hold buttons (behaviour depends on hardware check #6).
+- **Footswitches:** L and R bypass buttons, plus Hold buttons. Hold over MIDI is a level (§4.4), so the editor decides whether its Hold buttons act momentary or latched.
 - **Dynamic labels:** TIME/MODIFY/ALT captions, help text and Hold names follow each Channel's derived Effect.
 - The active Effect is shown prominently per Channel (e.g. "LEFT · 2B Pitch Repeater").
 - A small SVG routing diagram shows L→R / L+R / R→L and whether Spill is active.
@@ -294,7 +294,7 @@ Layout mirrors the pedal's geometry, not its graphics:
   - L/R subdivision dropdowns.
   - Ramping toggle and Expression slider (CC 100).
   - The pedal Random buttons (CC 112–114).
-- **Global Settings:** MIDI channel, Dry Kill, Clock Listen (hardware check #8 may move Clock Listen into Presets).
+- **Global Settings:** MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it is part of a Preset; hardware check #8.)
 
 ### 5.6 Presets and Library
 
@@ -303,8 +303,9 @@ Layout mirrors the pedal's geometry, not its graphics:
   - all knobs, toggles, Hidden Options (except Dry Kill) and dips
   - footswitch engaged states
   - L/R subdivisions
+  - Clock Listen (CC 51)
   - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
-  - Hardware check #7 may change this list.
+  - Footswitch states, subdivisions, Spill/Glue/EQ/Alt and Spread all came back on recall (hardware check #7, judged by ear).
 - **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
 - **Files** (ADR 0002): one JSON file per Preset (`*.lfpreset.json`), plus **Bundles** (`*.lfbundle.json`) for sharing and backup.
   - Preset file: `format: "lost-found-preset"`, `schemaVersion`, `appVersion`, `id` (UUID), `name`, `notes`, `createdAt`, `modifiedAt` (ISO strings), and `params`: a flat map of param ID → raw value, the same shape as the Working State (ADR 0001). Every preset-scoped param is written. No Mode, Variant or Effect summary is stored.
@@ -321,7 +322,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 ### 5.7 Slots and Slot Map
 
-- A 122-Slot grid. Slot 1 is labelled "Toggle Right" and Slot 2 "Toggle Left".
+- A 122-Slot grid. Slot 1 is labelled "Toggle Right", Slot 2 "Toggle Left", Slot 3 "Toggle Left (Bank)" and Slot 4 "Toggle Right (Bank)".
 - **Recall on pedal:** send PC n. The Working State becomes the Slot Map snapshot if there is one; Sync Status follows §5.2.
 - **Store to pedal:** Send All, then CC 111 = n. The user confirms before any overwrite.
 - **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset's `params` differ from the snapshot (a Rename or notes edit does not count), the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
@@ -403,7 +404,7 @@ There are no nested per-Channel objects and no booleans. A Channel's controls ar
 
 ```ts
 type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
-type GlobalSettings = { midiChannel: number; dryKill: boolean; clockListen: boolean; /* + editor settings */ };
+type GlobalSettings = { midiChannel: number; dryKill: boolean; /* + editor settings */ };
 type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
 type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
 type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; writtenAt: string };
