@@ -154,6 +154,35 @@ export const PARAMS = {
     default: 0,
     help: 'Gives the Right Channel the left-hand Modes 1–3.',
   },
+  blend: {
+    id: 'blend',
+    label: 'Blend',
+    cc: 18,
+    kind: 'continuous',
+    group: 'knob',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    help: 'In series, the level of the second effect; in parallel, the balance between Left and Right.',
+  },
+  routing: {
+    id: 'routing',
+    label: 'Routing',
+    cc: 22,
+    kind: 'toggle3',
+    values: [
+      { label: 'L→R', value: 1 },
+      { label: 'L+R', value: 2 },
+      { label: 'R→L', value: 3 },
+    ],
+    group: 'toggle',
+    scope: 'preset',
+    min: 1,
+    max: 3,
+    default: 1,
+    help: 'L→R: Left into Right (series). L+R: side by side (parallel). R→L: Right into Left (series).',
+  },
   rFootswitch: {
     id: 'rFootswitch',
     label: 'R Footswitch',
@@ -161,23 +190,66 @@ export const PARAMS = {
     kind: 'switch',
     values: SWITCH_VALUES,
     group: 'footswitch',
-    // Whether footswitch states are saved per Slot is unverified (docs/hardware-checks.md #7).
     scope: 'preset',
     min: 0,
     max: 127,
     default: 0,
     help: 'Turns the Right Channel on or off.',
   },
+  lFootswitch: {
+    id: 'lFootswitch',
+    label: 'L Footswitch',
+    cc: 103,
+    kind: 'switch',
+    values: SWITCH_VALUES,
+    group: 'footswitch',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Turns the Left Channel on or off.',
+  },
+  lHold: {
+    id: 'lHold',
+    label: 'L Hold',
+    cc: 105,
+    kind: 'switch',
+    values: SWITCH_VALUES,
+    group: 'footswitch',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Engages the Left Effect’s Hold while pressed, like holding the left footswitch.',
+  },
+  rHold: {
+    id: 'rHold',
+    label: 'R Hold',
+    cc: 106,
+    kind: 'switch',
+    values: SWITCH_VALUES,
+    group: 'footswitch',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Engages the Right Effect’s Hold while pressed, like holding the right footswitch.',
+  },
 } as const satisfies Record<string, ParamDef>;
 
 export type ParamId = keyof typeof PARAMS;
+
+/** Params saved in a Preset, and so held in the Working State. */
+export type PresetParamId = {
+  [K in ParamId]: (typeof PARAMS)[K]['scope'] extends 'preset' ? K : never;
+}[ParamId];
 
 const byCc = new Map<number, ParamDef>(Object.values(PARAMS).map((p) => [p.cc, p]));
 
 /** The raw controls belonging to each Channel. */
 export const CHANNEL_PARAMS = {
-  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' },
-  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap' },
+  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold' },
+  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold' },
 } as const satisfies Record<'L' | 'R', Record<string, ParamId>>;
 
 /** How the pedal reads an on/off control: 0 = off, ≥1 = on. */

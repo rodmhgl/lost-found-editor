@@ -1,11 +1,17 @@
 import { create } from 'zustand';
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
-import { DEFAULT_MIDI_CHANNEL, clampToParam, paramByCc, type ParamId } from '../midi/map';
+import { DEFAULT_MIDI_CHANNEL, clampToParam, isOn, paramByCc, type PresetParamId } from '../midi/map';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal } from '../midi/transport/virtual';
 import type { MidiPort } from '../midi/transport/types';
 import { requestWebMidi, type WebMidi } from '../midi/transport/webmidi';
-import { applyAction } from '../model/core';
-import { defaultWorkingState, type WorkingState } from '../model/state';
+import { applyAction, applyHold } from '../model/core';
+import type { Channel } from '../model/derive';
+import {
+  defaultPerformanceState,
+  defaultWorkingState,
+  type PerformanceState,
+  type WorkingState,
+} from '../model/state';
 
 export const virtualPedal = createVirtualPedal();
 
@@ -24,7 +30,10 @@ type EditorStore = {
   /** Virtual Pedal first, then every connected Web MIDI output. */
   outputs: MidiPort[];
   outputId: string;
-  setParam(id: ParamId, value: number): void;
+  performance: PerformanceState;
+  setParam(id: PresetParamId, value: number): void;
+  /** Engages (on) or releases a Channel's Hold. */
+  setHold(channel: Channel, on: boolean): void;
   /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
   sendRaw(msg: RawMessage): void;
   setMidiChannel(midiChannel: number): void;
@@ -36,6 +45,7 @@ type EditorStore = {
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
   working: defaultWorkingState(),
+  performance: defaultPerformanceState(),
   midiChannel: DEFAULT_MIDI_CHANNEL,
   webMidi: null,
   webMidiStatus: 'pending',
@@ -47,12 +57,19 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set({ working: result.state });
     result.messages.forEach((m) => sendToOutput(m));
   },
+  setHold(channel, on) {
+    const { performance, midiChannel } = get();
+    const result = applyHold(performance, { channel, on }, { midiChannel });
+    set({ performance: result.performance });
+    result.messages.forEach((m) => sendToOutput(m));
+  },
   sendRaw(msg) {
-    const { working, midiChannel } = get();
+    const { working, performance, midiChannel } = get();
     if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
-    // Send exactly what was typed; mirror a mapped CC into the Working State as the pedal would read it.
+    // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
     const param = paramByCc(msg.cc);
-    if (param) set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
+    if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
+    else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
     sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
   },
   setMidiChannel(midiChannel) {

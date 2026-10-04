@@ -87,6 +87,37 @@ describe('Virtual Pedal: Channel Effects', () => {
     ]);
   });
 
+  it('decodes Routing, Blend, footswitches and Hold, logging what each now does', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 22, 2]);
+    pedal.send([0xb1, 18, 30]);
+    pedal.send([0xb1, 103, 127]);
+    pedal.send([0xb1, 102, 1]);
+    pedal.send([0xb1, 105, 127]);
+    pedal.send([0xb1, 106, 0]);
+
+    const { state, log } = pedal.getSnapshot();
+    expect(state).toMatchObject({ routing: 2, blend: 30, lFootswitch: 127, rFootswitch: 127, lHold: 127, rHold: 0 });
+    expect(log.map((e) => e.text)).toEqual([
+      'CC 22 = 2 → Routing → L+R',
+      'CC 18 = 30 → Blend',
+      'CC 103 = 127 → L Footswitch → on',
+      'CC 102 = 1 → R Footswitch → on',
+      'CC 105 = 127 → L Hold → Hold on',
+      'CC 106 = 0 → R Hold → Hold off',
+    ]);
+  });
+
+  it('names Hold after the Channel’s Effect', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 17, 20]);
+    pedal.send([0xb1, 105, 127]);
+
+    expect(pedal.getSnapshot().log.at(-1)?.text).toBe('CC 105 = 127 → L Hold → Freeze on');
+  });
+
   it('logs Program Changes as Live or a Slot recall, and ignores other MIDI channels', () => {
     const pedal = createVirtualPedal();
 

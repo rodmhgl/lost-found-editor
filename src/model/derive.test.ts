@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNEL_PARAMS, PARAMS } from '../midi/map';
-import { channelLabels, deriveEffect, deriveMode, deriveVariant, type Channel } from './derive';
+import {
+  blendMeaning,
+  channelLabels,
+  deriveEffect,
+  deriveMode,
+  deriveRouting,
+  deriveVariant,
+  type Channel,
+} from './derive';
 import { EFFECTS } from './effects';
-import { defaultWorkingState, type WorkingState } from './state';
+import { defaultPerformanceState, defaultWorkingState, type WorkingState } from './state';
 
 function channelState(channel: Channel, pos: number, swap: boolean, modify: number): WorkingState {
   const c = CHANNEL_PARAMS[channel];
@@ -111,6 +119,35 @@ describe('Working State', () => {
     const keys = Object.keys(defaultWorkingState()).map((k) => k.toLowerCase());
 
     expect(keys.filter((k) => k.endsWith('mode') || k.includes('variant'))).toEqual([]);
-    expect(Object.keys(defaultWorkingState()).sort()).toEqual(Object.keys(PARAMS).sort());
+    expect(Object.keys(defaultWorkingState()).sort()).toEqual(
+      Object.values(PARAMS)
+        .filter((p) => p.scope === 'preset')
+        .map((p) => p.id)
+        .sort(),
+    );
+  });
+
+  it('keeps Hold out: it is a Performance Control', () => {
+    expect(Object.keys(defaultWorkingState())).not.toContain('lHold');
+    expect(Object.keys(defaultWorkingState())).not.toContain('rHold');
+    expect(defaultPerformanceState()).toEqual({ lHold: false, rHold: false });
+  });
+});
+
+describe('Routing and Blend', () => {
+  it.each([
+    [1, 'L→R'],
+    [2, 'L+R'],
+    [3, 'R→L'],
+  ] as const)('Routing position %i is %s', (position, routing) => {
+    expect(deriveRouting({ ...defaultWorkingState(), routing: position })).toBe(routing);
+  });
+
+  it.each([
+    [1, 'R level'],
+    [2, 'L/R balance'],
+    [3, 'L level'],
+  ] as const)('with Routing at position %i, Blend sets the %s', (position, meaning) => {
+    expect(blendMeaning({ ...defaultWorkingState(), routing: position })).toBe(meaning);
   });
 });
