@@ -195,7 +195,7 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 | Function | CC | Value |
 | --- | --- | --- |
-| MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow |
+| MIDI Clock Listen | 51 | 0 = ignore, ≥1 = follow. Saved per Slot (hardware check #8). |
 | Stop Ramping | 52 | 0 = on (ramp stopped), ≥1 = off (ramp runs); confirmed on hardware (check #1). The UI labels it "Ramping", with Ramping ON sending 127 and OFF sending 0. |
 | L Tap Subdivision | 53 | enum below |
 | R Tap Subdivision | 54 | enum below |
@@ -294,7 +294,7 @@ Layout mirrors the pedal's geometry, not its graphics:
   - L/R subdivision dropdowns.
   - Ramping toggle and Expression slider (CC 100).
   - The pedal Random buttons (CC 112–114).
-- **Global Settings:** MIDI channel, Dry Kill, Clock Listen (hardware check #8 may move Clock Listen into Presets).
+- **Global Settings:** MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it is part of a Preset; hardware check #8.)
 
 ### 5.6 Presets and Library
 
@@ -303,6 +303,7 @@ Layout mirrors the pedal's geometry, not its graphics:
   - all knobs, toggles, Hidden Options (except Dry Kill) and dips
   - footswitch engaged states
   - L/R subdivisions
+  - Clock Listen (CC 51)
   - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
   - Footswitch states, subdivisions, Spill/Glue/EQ/Alt and Spread all came back on recall (hardware check #7, judged by ear).
 - **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
@@ -403,7 +404,7 @@ There are no nested per-Channel objects and no booleans. A Channel's controls ar
 
 ```ts
 type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
-type GlobalSettings = { midiChannel: number; dryKill: boolean; clockListen: boolean; /* + editor settings */ };
+type GlobalSettings = { midiChannel: number; dryKill: boolean; /* + editor settings */ };
 type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
 type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
 type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; writtenAt: string };

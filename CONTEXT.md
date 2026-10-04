@@ -67,7 +67,7 @@ The editor's belief about what each Slot contains: a snapshot of the stored stat
 _Avoid_: Shadow map
 
 **Global Settings**:
-Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill, Clock Listen.
+Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it belongs to the Preset.)
 
 **Performance Controls**:
 Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo.
