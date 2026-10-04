@@ -230,7 +230,7 @@ CC numbers run left→right looking down at the pedal. Left bank = 61–68, righ
 
 - **122 Slots.** Slots 1–4 are the Toggle Slots (1 = toggle right, 2 = toggle left; with Bank on, 3 = toggle left, 4 = toggle right). PC n always recalls Slot n: the Bank dip does not remap PCs, and recalling a Slot does not change the Bank dip. Slots 1–4 ship with the four factory presets listed in the pedal manual, two per bank (the MIDI manual says two; hardware check #9).
 - **Recall:** send PC n. If the Slot is empty, nothing happens. **PC 0** puts the pedal in Live mode. It does not change bypass state, so a bypassed pedal stays bypassed (hardware check #11).
-- **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. Whether a save captures values sent over MIDI is hardware check #4.
+- **Save:** send CC 111 with value = Slot #. The editor's flow is Send All, then CC 111 = n. A save captures values sent over MIDI (hardware check #4).
 - **Set pedal MIDI channel:** power up while holding both footswitches; the pedal adopts the MIDI channel of the **first Program Change** it receives. The editor provides a wizard that walks through this and then sends PC 0 on the chosen MIDI channel.
 - The manual documents no SysEx, preset dump or MIDI out/thru. Assume none.
 
@@ -304,7 +304,7 @@ Layout mirrors the pedal's geometry, not its graphics:
   - footswitch engaged states
   - L/R subdivisions
   - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
-  - Hardware check #7 may change this list.
+  - Footswitch states, subdivisions, Spill/Glue/EQ/Alt and Spread all came back on recall (hardware check #7, judged by ear).
 - **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
 - **Files** (ADR 0002): one JSON file per Preset (`*.lfpreset.json`), plus **Bundles** (`*.lfbundle.json`) for sharing and backup.
   - Preset file: `format: "lost-found-preset"`, `schemaVersion`, `appVersion`, `id` (UUID), `name`, `notes`, `createdAt`, `modifiedAt` (ISO strings), and `params`: a flat map of param ID → raw value, the same shape as the Working State (ADR 0001). Every preset-scoped param is written. No Mode, Variant or Effect summary is stored.
