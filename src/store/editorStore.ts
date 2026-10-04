@@ -73,13 +73,16 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       if (outputId === VIRTUAL_PEDAL_PORT.id) virtualPedal.send(bytes);
       else webMidi?.send(bytes);
     };
-    const continuous = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
+    const continuousThrottle = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
     const syncEvent = (event: SyncEvent) => set({ syncStatus: nextSyncStatus(get().syncStatus, event) });
+    const abandonSendAll = () => {
+      sendAllRun++;
+      set({ sendingAll: false });
+    };
 
     /** The selected output has just become reachable: the pedal may hold anything. */
     const onConnect = () => {
-      sendAllRun++;
-      set({ sendingAll: false });
+      abandonSendAll();
       syncEvent('reconnect');
       if (get().autoSendAll && get().isOutputConnected()) void get().sendAll();
     };
@@ -92,16 +95,13 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       }
       // A new outputs array on every port change also re-renders the connection indicator.
       // Web MIDI has already changed by the time it reports a port change, so compare the outputs list instead.
-      const listed = () => get().outputs.some((p) => p.id === get().outputId);
+      const selectedOutputListed = () => get().outputs.some((p) => p.id === get().outputId);
       const refresh = () => {
-        const wasConnected = listed();
+        const wasConnected = selectedOutputListed();
         set({ outputs: [VIRTUAL_PEDAL_PORT, ...webMidi.listOutputs()] });
-        const connected = listed();
+        const connected = selectedOutputListed();
         if (connected && !wasConnected) onConnect();
-        if (!connected && wasConnected) {
-          sendAllRun++;
-          set({ sendingAll: false });
-        }
+        if (!connected && wasConnected) abandonSendAll();
       };
       webMidi.onPortsChange(refresh);
       set({ webMidi, webMidiStatus: 'available' });
@@ -126,7 +126,7 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         set({ working: result.state });
         syncEvent('edit');
         const throttled = PARAMS[id].kind === 'continuous';
-        result.messages.forEach((m) => (throttled ? continuous.send(id, m) : sendToOutput(m)));
+        result.messages.forEach((m) => (throttled ? continuousThrottle.send(id, m) : sendToOutput(m)));
       },
       setHold(channel, on) {
         const { performance, midiChannel } = get();
