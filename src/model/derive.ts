@@ -1,4 +1,4 @@
-import { CHANNEL_PARAMS, MODIFY_NOON, PARAMS, isOn } from '../midi/map';
+import { CHANNEL_PARAMS, MODIFY_NOON_MAX, MODIFY_NOON_MIN, PARAMS, isOn } from '../midi/map';
 import { EFFECTS, MODE_NAMES, type EffectId, type ModeNumber, type Variant } from './effects';
 import type { WorkingState } from './state';
 
@@ -17,8 +17,8 @@ export function deriveMode(channel: Channel, state: WorkingState): ModeNumber {
 }
 
 export function deriveVariant(modify: number): Variant | 'none' {
-  if (modify < MODIFY_NOON) return 'A';
-  if (modify > MODIFY_NOON) return 'B';
+  if (modify < MODIFY_NOON_MIN) return 'A';
+  if (modify > MODIFY_NOON_MAX) return 'B';
   return 'none';
 }
 
@@ -28,10 +28,15 @@ export function deriveEffect(channel: Channel, state: WorkingState): EffectId | 
   return variant === 'none' ? null : `${deriveMode(channel, state)}${variant}`;
 }
 
-/** Distance of Modify from noon as a whole percentage of that side's travel. */
+/** Distance of Modify past the noon dead zone as a whole percentage of that side's travel; 0 inside it. */
 export function modifyAmount(modify: number): number {
-  const span = modify < MODIFY_NOON ? MODIFY_NOON - PARAMS.lModify.min : PARAMS.lModify.max - MODIFY_NOON;
-  return Math.round((Math.abs(modify - MODIFY_NOON) / span) * 100);
+  if (modify < MODIFY_NOON_MIN) {
+    return Math.round(((MODIFY_NOON_MIN - modify) / (MODIFY_NOON_MIN - PARAMS.lModify.min)) * 100);
+  }
+  if (modify > MODIFY_NOON_MAX) {
+    return Math.round(((modify - MODIFY_NOON_MAX) / (PARAMS.lModify.max - MODIFY_NOON_MAX)) * 100);
+  }
+  return 0;
 }
 
 export type ChannelLabels = {

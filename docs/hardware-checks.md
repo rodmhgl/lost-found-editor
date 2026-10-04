@@ -5,7 +5,7 @@ Facts the manuals don't settle. Must be resolved on a real pedal before M4 (Pres
 | # | Question | Affects | Result |
 |---|---|---|---|
 | 1 | CC 52 "Stop Ramping" polarity (manual: 0 = on, ≥1 = off) — does 127 stop or run ramping? | Ramping control | |
-| 2 | Modify A↔B crossover value on CC 17/19 (63/64/65?) and width of the noon dead zone | Variant derivation, labels | |
+| 2 | Modify A↔B crossover value on CC 17/19 (63/64/65?) and width of the noon dead zone | Variant derivation, labels | Dead zone 58–69 is noon (no effect); 57 is A, 70 is B. Symmetric: 58 values each side. |
 | 3 | Which Slots hold Bank presets 3/4 (Bank dip on)? | Toggle Slots, Slot grid | |
 | 4 | Does Save (CC 111 / hold-both + PC) capture values set over MIDI, or only physical knob positions? | Store to pedal | |
 | 5 | After a MIDI value is set, does moving the physical knob jump immediately or pick up? | Sync Status | |

@@ -17,7 +17,7 @@ One of six effect types, 1–6: Reverb, Pitch, Warp (left set), Delay, Synth, Be
 _Avoid_: Family, algorithm, program
 
 **Variant**:
-A or B within a Mode. Not set independently: it is determined by the Channel's Modify value (below noon = A, above noon = B, noon = no effect).
+A or B within a Mode. Not set independently: it is determined by the Channel's Modify value (below noon = A, above noon = B, noon = no effect; noon is the dead zone 58–69).
 _Avoid_: Version, flavor
 
 **Effect**:

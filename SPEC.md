@@ -63,7 +63,7 @@ Two effect Channels, **Left** and **Right**, each with its own Mode, TIME, MODIF
 
 Each Channel's toggle has three positions. The Left toggle selects Modes 1/2/3 and the Right toggle selects Modes 4/5/6. **L SWAP** gives the Left Channel Modes 4–6, and **R SWAP** gives the Right Channel Modes 1–3. A Channel's Mode is therefore **derived** from its toggle position and its Swap dip.
 
-The **Variant** is also derived, from the Channel's **Modify** value: below noon gives A, above noon gives B, and noon gives no effect. Distance from noon is the amount. The exact crossover value is unverified (hardware check #2) and lives as one constant in `map.ts`. Knob labels, help text and the Hold name follow the derived Effect and change as soon as Modify crosses noon or Swap flips.
+The **Variant** is also derived, from the Channel's **Modify** value: below noon gives A, above noon gives B, and noon gives no effect. Noon is a dead zone, measured on hardware as 58–69 (57 is A, 70 is B; hardware check #2), held as two constants in `map.ts`. The amount is the distance past the dead zone's edge, so 0 and 127 are both 100%. Knob labels, help text and the Hold name follow the derived Effect and change as soon as Modify crosses noon or Swap flips.
 
 | Effect | Mode | TIME | MODIFY | ALT | Hold |
 | --- | --- | --- | --- | --- | --- |

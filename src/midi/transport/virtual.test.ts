@@ -82,7 +82,7 @@ describe('Virtual Pedal: Channel Effects', () => {
 
     expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
       'CC 21 = 2 → L Mode toggle → Mode 2',
-      'CC 17 = 90 → L Modify → 2B, 41%',
+      'CC 17 = 90 → L Modify → 2B, 36%',
       'CC 19 = 64 → R Modify → No effect',
     ]);
   });

@@ -39,11 +39,13 @@ describe('deriveMode / deriveVariant / deriveEffect', () => {
     },
   );
 
-  it('crosses over at a single noon value: 63 is A, 64 is none, 65 is B', () => {
+  it('has a noon dead zone of 58–69 measured on hardware: 57 is A, 70 is B', () => {
     expect(deriveVariant(0)).toBe('A');
-    expect(deriveVariant(63)).toBe('A');
+    expect(deriveVariant(57)).toBe('A');
+    expect(deriveVariant(58)).toBe('none');
     expect(deriveVariant(64)).toBe('none');
-    expect(deriveVariant(65)).toBe('B');
+    expect(deriveVariant(69)).toBe('none');
+    expect(deriveVariant(70)).toBe('B');
     expect(deriveVariant(127)).toBe('B');
   });
 
@@ -76,10 +78,12 @@ describe('channelLabels', () => {
   });
 
   it('reads Variant and amount on the MODIFY readout', () => {
-    expect(channelLabels('L', channelState('L', 1, false, 90)).modifyReadout).toBe('B · Decay 41%');
+    expect(channelLabels('L', channelState('L', 1, false, 90)).modifyReadout).toBe('B · Decay 36%');
     expect(channelLabels('L', channelState('L', 1, false, 127)).modifyReadout).toBe('B · Decay 100%');
     expect(channelLabels('L', channelState('L', 1, false, 0)).modifyReadout).toBe('A · Decay 100%');
-    expect(channelLabels('L', channelState('L', 1, false, 32)).modifyReadout).toBe('A · Decay 50%');
+    expect(channelLabels('L', channelState('L', 1, false, 29)).modifyReadout).toBe('A · Decay 50%');
+    expect(channelLabels('L', channelState('L', 1, false, 57)).modifyReadout).toBe('A · Decay 2%');
+    expect(channelLabels('L', channelState('L', 1, false, 70)).modifyReadout).toBe('B · Decay 2%');
   });
 
   it('shows the Mode and "No effect" at noon, with generic captions', () => {
