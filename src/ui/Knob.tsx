@@ -66,12 +66,11 @@ export function Knob({ param, value, onChange, caption, readout, bipolar }: Prop
       >
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
           <circle r="40" className="knob-body" />
-          {param.detent !== undefined && !bipolar && (
+          {param.detent !== undefined && (
             <line y1="-42" y2="-49" className="knob-noon" transform={`rotate(${angleOf(param.detent)})`} />
           )}
           {bipolar && (
             <>
-              <line y1="-42" y2="-49" className="knob-noon" />
               <text x="-44" y="46" className="knob-side">A</text>
               <text x="36" y="46" className="knob-side">B</text>
             </>

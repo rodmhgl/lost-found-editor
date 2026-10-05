@@ -90,6 +90,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
+    detent: MODIFY_NOON,
     help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   rModify: {
@@ -102,6 +103,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
+    detent: MODIFY_NOON,
     help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   lModeToggle: {
