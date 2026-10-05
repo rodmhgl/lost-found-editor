@@ -131,7 +131,7 @@ describe('Working State', () => {
   it('keeps Hold out: it is a Performance Control', () => {
     expect(Object.keys(defaultWorkingState())).not.toContain('lHold');
     expect(Object.keys(defaultWorkingState())).not.toContain('rHold');
-    expect(defaultPerformanceState()).toEqual({ lHold: false, rHold: false, ramping: false });
+    expect(defaultPerformanceState()).toEqual({ lHold: false, rHold: false, expression: 0, ramping: false });
   });
 });
 

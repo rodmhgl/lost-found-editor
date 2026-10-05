@@ -1,5 +1,14 @@
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
-import { CHANNEL_PARAMS, PARAMS, SAVE_TO_SLOT_CC, clampToParam, type ParamDef, type PresetParamId } from '../midi/map';
+import {
+  CHANNEL_PARAMS,
+  PARAMS,
+  RANDOM_PARAMS,
+  SAVE_TO_SLOT_CC,
+  clampToParam,
+  type ParamDef,
+  type PresetParamId,
+  type RandomTarget,
+} from '../midi/map';
 import type { Channel } from './derive';
 import type { PerformanceState, WorkingState } from './state';
 
@@ -41,6 +50,19 @@ export function applyRamping(performance: PerformanceState, on: boolean, ctx: Co
     performance: { ...performance, ramping: on },
     messages: [controlChange(ctx.midiChannel, param.cc, on ? param.max : param.min)],
   };
+}
+
+/** Expression moves the Ramp / Expression targets like a pedal (SPEC.md §4.6). Never touches the Working State. */
+export function applyExpression(performance: PerformanceState, value: number, ctx: CoreContext): PerformanceResult {
+  const param = PARAMS.expression;
+  const expression = clampToParam(param, value);
+  return { performance: { ...performance, expression }, messages: [controlChange(ctx.midiChannel, param.cc, expression)] };
+}
+
+/** A pedal Random trigger: any value fires it, so it sends 127. */
+export function encodeRandom(target: RandomTarget, ctx: CoreContext): MidiMessage {
+  const param = PARAMS[RANDOM_PARAMS[target]];
+  return controlChange(ctx.midiChannel, param.cc, param.default);
 }
 
 /** Tap Tempo is a trigger: any value counts as a tap, so it sends 127. */

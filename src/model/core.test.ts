@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { PARAMS } from '../midi/map';
-import { applyAction, applyHold, applyRamping, encodeRecall, encodeSendAll, encodeStore, encodeTap, sendAllOrder } from './core';
+import {
+  applyAction,
+  applyExpression,
+  applyHold,
+  applyRamping,
+  encodeRandom,
+  encodeRecall,
+  encodeSendAll,
+  encodeStore,
+  encodeTap,
+  sendAllOrder,
+} from './core';
 import { defaultPerformanceState, defaultWorkingState } from './state';
 
 describe('applyAction: setParam', () => {
@@ -142,9 +153,68 @@ describe('applyHold', () => {
   });
 
   it('leaves the other Channel’s Hold alone', () => {
-    const result = applyHold({ lHold: false, rHold: true, ramping: false }, { channel: 'L', on: true }, ctx);
+    const result = applyHold({ ...defaultPerformanceState(), rHold: true }, { channel: 'L', on: true }, ctx);
 
-    expect(result.performance).toEqual({ lHold: true, rHold: true, ramping: false });
+    expect(result.performance).toMatchObject({ lHold: true, rHold: true });
+  });
+});
+
+describe('tempo and Performance Controls', () => {
+  const ctx = { midiChannel: 2 };
+
+  it('Tap sends CC 93', () => {
+    expect(encodeTap(ctx)).toEqual([0xb1, 93, 127]);
+  });
+
+  it.each([
+    ['lSubdivision', 53, 0],
+    ['rSubdivision', 54, 9],
+    ['lSubdivision', 53, 12],
+  ] as const)('%s sends CC %i = %i', (id, cc, value) => {
+    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx).messages).toEqual([[0xb1, cc, value]]);
+  });
+
+  it('has 13 subdivisions, double whole sending 12, and never sends above it', () => {
+    expect(PARAMS.lSubdivision.values).toHaveLength(13);
+    expect(PARAMS.lSubdivision.values.at(-1)).toEqual({ label: 'double whole', value: 12 });
+    expect(applyAction(defaultWorkingState(), { type: 'setParam', id: 'rSubdivision', value: 40 }, ctx).messages).toEqual([
+      [0xb1, 54, 12],
+    ]);
+  });
+
+  it.each([
+    [true, 127],
+    [false, 0],
+  ])('Ramping on=%s sends CC 52 = %i', (on, value) => {
+    const result = applyRamping(defaultPerformanceState(), on, ctx);
+
+    expect(result.messages).toEqual([[0xb1, 52, value]]);
+    expect(result.performance.ramping).toBe(on);
+  });
+
+  it('Expression sends CC 100, clamped and rounded, and stays out of the Working State', () => {
+    expect(applyExpression(defaultPerformanceState(), 90, ctx)).toEqual({
+      performance: { ...defaultPerformanceState(), expression: 90 },
+      messages: [[0xb1, 100, 90]],
+    });
+    expect(applyExpression(defaultPerformanceState(), 300, ctx).messages).toEqual([[0xb1, 100, 127]]);
+    expect(applyExpression(defaultPerformanceState(), 12.4, ctx).performance.expression).toBe(12);
+  });
+
+  it.each([
+    ['L', 112],
+    ['R', 113],
+    ['both', 114],
+  ] as const)('Random %s sends CC %i', (target, cc) => {
+    expect(encodeRandom(target, ctx)).toEqual([0xb1, cc, 127]);
+  });
+
+  it('keeps Hold, Expression, Ramping and Tap out of Presets; subdivisions are saved', () => {
+    for (const id of ['lHold', 'rHold', 'expression', 'ramping', 'tap', 'randomL', 'randomR', 'randomBoth'] as const) {
+      expect(PARAMS[id].scope, id).toBe('performance');
+    }
+    expect([PARAMS.lSubdivision.scope, PARAMS.rSubdivision.scope]).toEqual(['preset', 'preset']);
+    expect(Object.keys(defaultWorkingState())).not.toContain('expression');
   });
 });
 

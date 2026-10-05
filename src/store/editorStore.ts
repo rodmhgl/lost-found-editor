@@ -1,11 +1,31 @@
 import { create } from 'zustand';
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
-import { DEFAULT_MIDI_CHANNEL, PARAMS, clampToParam, isOn, paramByCc, type PresetParamId } from '../midi/map';
+import {
+  DEFAULT_MIDI_CHANNEL,
+  PARAMS,
+  RANDOM_PARAMS,
+  clampToParam,
+  isOn,
+  paramByCc,
+  type PresetParamId,
+  type RandomTarget,
+} from '../midi/map';
 import { createThrottle } from '../midi/throttle';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import type { MidiPort } from '../midi/transport/types';
 import { requestWebMidi, type WebMidi } from '../midi/transport/webmidi';
-import { applyAction, applyHold, applyRamping, encodeParam, encodeRecall, encodeStore, encodeTap, sendAllOrder } from '../model/core';
+import {
+  applyAction,
+  applyExpression,
+  applyHold,
+  applyRamping,
+  encodeParam,
+  encodeRandom,
+  encodeRecall,
+  encodeStore,
+  encodeTap,
+  sendAllOrder,
+} from '../model/core';
 import type { Channel } from '../model/derive';
 import { INITIAL_TAP_STATE, nextTap, type TapState } from '../model/tempo';
 import {
@@ -15,7 +35,15 @@ import {
   type WorkingState,
 } from '../model/state';
 import { logSent, type SentMessage } from './monitor';
-import { INITIAL_SYNC_STATUS, nextSyncStatus, type SyncEvent, type SyncStatus } from './sync';
+import {
+  INITIAL_SYNC_STATUS,
+  NO_UNKNOWN_MODES,
+  nextSyncStatus,
+  nextUnknownModes,
+  type SyncEvent,
+  type SyncStatus,
+  type UnknownModes,
+} from './sync';
 
 /** How long the Test button holds the R Footswitch on, so the LED change is visible. */
 const TEST_HOLD_MS = 600;
@@ -40,6 +68,8 @@ type EditorStore = {
   outputId: string;
   performance: PerformanceState;
   syncStatus: SyncStatus;
+  /** Channels whose Mode a Random trigger or unknown recall has hidden from the editor. */
+  unknownModes: UnknownModes;
   /** Send All whenever an output is connected or reconnected. */
   autoSendAll: boolean;
   /** Gap between Send All messages, in ms. */
@@ -55,8 +85,12 @@ type EditorStore = {
   setHold(channel: Channel, on: boolean): void;
   /** Turns ramping on (127) or off (0). A Performance Control. */
   setRamping(on: boolean): void;
+  /** Moves the Expression targets (0–127). A Performance Control, throttled like a knob. */
+  setExpression(value: number): void;
   /** Sends Tap Tempo and updates the editor's own BPM. */
   tap(): void;
+  /** Fires the pedal's own Random trigger. The editor can't know the result, so the Sync Status becomes Unknown. */
+  random(target: RandomTarget): void;
   selectSlot(slot: number): void;
   /** Recalls a Slot with PC n. With no Slot Map yet, the editor can't know what it holds: Unknown. */
   recallSlot(slot: number): void;
@@ -99,7 +133,8 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       set({ sent: logSent(get().sent, { id: nextSentId++, at: Date.now() - startedAt, bytes }) });
     };
     const continuousThrottle = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
-    const syncEvent = (event: SyncEvent) => set({ syncStatus: nextSyncStatus(get().syncStatus, event) });
+    const syncEvent = (event: SyncEvent) =>
+      set({ syncStatus: nextSyncStatus(get().syncStatus, event), unknownModes: nextUnknownModes(get().unknownModes, event) });
     const abandonSendAll = () => {
       sendAllRun++;
       set({ sendingAll: false });
@@ -142,6 +177,7 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       outputs: [VIRTUAL_PEDAL_PORT],
       outputId: VIRTUAL_PEDAL_PORT.id,
       syncStatus: INITIAL_SYNC_STATUS,
+      unknownModes: NO_UNKNOWN_MODES,
       autoSendAll: true,
       sendThrottleMs: DEFAULT_SEND_THROTTLE_MS,
       sendingAll: false,
@@ -168,9 +204,19 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         set({ performance: result.performance });
         result.messages.forEach((m) => sendToOutput(m));
       },
+      setExpression(value) {
+        const { performance, midiChannel } = get();
+        const result = applyExpression(performance, value, { midiChannel });
+        set({ performance: result.performance });
+        result.messages.forEach((m) => continuousThrottle.send(PARAMS.expression.id, m));
+      },
       tap() {
         set({ tapTempo: nextTap(get().tapTempo, Date.now()) });
         sendToOutput(encodeTap({ midiChannel: get().midiChannel }));
+      },
+      random(target) {
+        sendToOutput(encodeRandom(target, { midiChannel: get().midiChannel }));
+        syncEvent({ random: target });
       },
       selectSlot(selectedSlot) {
         set({ selectedSlot });
@@ -194,8 +240,11 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
         const param = paramByCc(msg.cc);
         if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
+        else if (param?.id === PARAMS.expression.id) set({ performance: { ...performance, expression: clampToParam(param, msg.value) } });
         else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
         sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
+        const random = (Object.keys(RANDOM_PARAMS) as RandomTarget[]).find((t) => RANDOM_PARAMS[t] === param?.id);
+        if (random) syncEvent({ random });
       },
       async sendAll() {
         const run = ++sendAllRun;
