@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { slotNumber, slotReach } from '../model/slots';
 import { useEditorStore } from '../store/editorStore';
+import { MODIFIED_HELP, useLibraryStore, useWorkingStateModified } from '../store/library';
 import { useLayoutStore } from '../store/layoutStore';
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../store/sync';
 import { MIDI_CHANNELS, midiChannelLabel } from './midiChannels';
@@ -13,7 +14,7 @@ const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
 };
 
 /**
- * The top bar: Sync Status, output, MIDI channel, connection indicator, Test, Send All, the
+ * The top bar: the Working State's name, Sync Status, output, MIDI channel, connection indicator, Test, Send All, the
  * selected Slot and the Data drawer button (SPEC.md §5.1, §5.2).
  */
 export function ConnectionBar() {
@@ -32,6 +33,8 @@ export function ConnectionBar() {
     test,
     connectWebMidi,
   } = useEditorStore();
+  const workingStateName = useLibraryStore((s) => s.source.name);
+  const modified = useWorkingStateModified();
   const drawerOpen = useLayoutStore((s) => s.drawerOpen);
   const toggleDrawer = useLayoutStore((s) => s.toggleDrawer);
   // Subscribing to `outputs` above re-renders this on every hot-plug, which re-reads the connection state.
@@ -49,6 +52,10 @@ export function ConnectionBar() {
       <h1 className="wordmark">
         L+F<span> / Editor</span>
       </h1>
+      <output className="working-state-name" aria-label="Working State" title={modified ? MODIFIED_HELP : undefined}>
+        {workingStateName}
+        {modified && ' •'}
+      </output>
       <output className={`sync-pill is-${syncStatus}`} aria-label="Sync Status" title={SYNC_STATUS_HELP[syncStatus]}>
         {SYNC_STATUS_LABELS[syncStatus]}
       </output>

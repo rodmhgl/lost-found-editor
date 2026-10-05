@@ -256,7 +256,7 @@ A single indicator shows how far the editor trusts that the Working State matche
 | Status | Entered when |
 | --- | --- |
 | **In Sync** | After Send All, or after recalling a Slot the Slot Map has an entry for |
-| **Possibly Stale** | On app launch or reconnect, after going Live (PC 0, including the MIDI channel wizard), and after a Factory Reset (hardware check #13) |
+| **Possibly Stale** | On app launch or reconnect, after going Live (PC 0, including the MIDI channel wizard), after a Factory Reset (hardware check #13), and while a recalled Preset or New is being sent (or can't be, with no output connected) |
 | **Unknown** | After a pedal Random trigger (CC 112–114), or after recalling a Slot with no Slot Map entry |
 
 Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Physical knobs jump: touching one takes over at once, overriding the MIDI value (hardware check #5). The pedal sends no MIDI, so the editor can't detect this, and In Sync always means "In Sync unless the pedal's controls have been touched".
@@ -311,14 +311,14 @@ Layout mirrors the pedal's geometry, not its graphics:
   - Preset file: `format: "lost-found-preset"`, `schemaVersion`, `appVersion`, `id` (UUID), `name`, `notes`, `createdAt`, `modifiedAt` (ISO strings), and `params`: a flat map of param ID → raw value, the same shape as the Working State (ADR 0001). Every preset-scoped param is written. No Mode, Variant or Effect summary is stored.
   - Bundle file: `format: "lost-found-bundle"`, `schemaVersion`, `appVersion`, `name`, `exportedAt`, and `presets[]` of full Preset objects, each keeping its own `id`. A Bundle holds no Slot numbers and has no id.
   - Written as 2-space JSON: envelope fields first, `params` in `PARAMS` order, trailing newline, so an unchanged Preset writes an identical file.
-- **Identity and names:** `id` is the Preset's identity; it is created on New, Save As, Duplicate and Import-as-copy, and survives Rename. The `name` inside the file is authoritative, non-empty, trimmed, at most 64 characters and not required to be unique. The filename is a slug of the name (`shimmer-tape.lfpreset.json`, then `-2`, `-3` on collision) and is renamed with the Preset on a best-effort basis.
+- **Identity and names:** `id` is the Preset's identity; it is created on Save As (including the first Save after New), Duplicate and Import-as-copy, and survives Rename. New starts an Untitled Working State and writes nothing until it is saved. The `name` inside the file is authoritative, non-empty, trimmed, at most 64 characters and not required to be unique. The filename is a slug of the name (`shimmer-tape.lfpreset.json`, then `-2`, `-3` on collision) and is renamed with the Preset on a best-effort basis.
 - **Loading** (files, Import and IndexedDB alike):
   - `format` decides what a file is; the extension is ignored. Unrelated or broken JSON, or a missing `id`/`name`/`schemaVersion`, rejects the file.
   - A `schemaVersion` newer than the app understands is refused ("made by a newer version, please update"). Older versions are migrated step by step.
   - Missing params take map defaults; unknown params are dropped. Values are normalised as the pedal decodes them (toggles ≤1 → 1, 2 → 2, ≥3 → 3; switches ≥1 → 127), continuous values clamped to 0–127, non-numbers replaced with the default. All of these are reported as import warnings.
 - **Import collisions:** if an imported Preset's `id` is already in the Library, an identical Preset is skipped; otherwise the user chooses Replace (keeps the `id`, so Slot Map links survive) or Keep Both (new `id`), with "apply to all" for Bundles.
 - **IndexedDB fallback** stores the same Preset objects, keyed by `id`; Export is plain serialisation.
-- **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible), Import, Export (single Preset or Bundle).
+- **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible; the File System Access API has none, so a folder Library deletes permanently after a confirming click), Import, Export (single Preset or Bundle).
 
 ### 5.7 Slots and Slot Map
 
@@ -415,7 +415,7 @@ deriveEffect(channel, state): EffectId | null
 ```
 
 - `encode(state) → MidiMessage[]` and `diff(prev, next) → MidiMessage[]` are pure functions with unit tests.
-- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`.
+- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`. Replacing the whole Working State (recalling a Preset, New) goes through `loadWorking`, which sends it with Send All.
 
 ---
 

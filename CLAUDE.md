@@ -12,6 +12,7 @@ A full-featured software editor/controller for the Chase Bliss Lost + Found ster
 - CONTEXT.md - Domain glossary; use these terms exactly in code, UI and docs
 - docs/adr/ - Architecture decision records
 - docs/hardware-checks.md - Unverified pedal behaviour to confirm on real hardware (must be resolved before M4)
+- /home/rodst/Repos/papercuts.md - Global log of things that slowed down development
 
 ## Agent skills
 

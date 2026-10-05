@@ -86,6 +86,11 @@ type EditorStore = {
   selectedSlot: number;
   tapTempo: TapState;
   setParam(id: PresetParamId, value: number): void;
+  /**
+   * Replaces the whole Working State (a recalled Preset, or New) and sends it with Send All. The Sync Status is
+   * Possibly Stale until that finishes, and stays so with no output connected. Resolves like `sendAll`.
+   */
+  loadWorking(working: WorkingState): Promise<boolean>;
   /** Engages (on) or releases a Channel's Hold. */
   setHold(channel: Channel, on: boolean): void;
   /** Turns ramping on (127) or off (0). A Performance Control. */
@@ -214,6 +219,14 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         syncEvent('edit');
         const throttled = PARAMS[id].kind === 'continuous';
         result.messages.forEach((m) => (throttled ? continuousThrottle.send(id, m) : sendToOutput(m)));
+      },
+      loadWorking(working) {
+        set({ working });
+        // Until Send All finishes, or if it can't run, the pedal still holds some of the old Working State.
+        syncEvent('loaded');
+        if (get().isOutputConnected()) return get().sendAll();
+        abandonSendAll();
+        return Promise.resolve(false);
       },
       setHold(channel, on) {
         const { performance, midiChannel } = get();

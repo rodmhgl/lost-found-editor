@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type DrawerTab = 'params' | 'monitor' | 'slots';
+export type DrawerTab = 'params' | 'monitor' | 'slots' | 'library';
 
 type LayoutStore = {
   drawerOpen: boolean;
