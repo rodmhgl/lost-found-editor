@@ -3,9 +3,8 @@ import { slotNumber, slotReach } from '../model/slots';
 import { useEditorStore } from '../store/editorStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../store/sync';
+import { MIDI_CHANNELS, midiChannelLabel } from './midiChannels';
 import { StoreButton } from './StoreButton';
-
-const MIDI_CHANNELS = Array.from({ length: 16 }, (_, i) => i + 1);
 
 const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
   inSync: 'The pedal should match the editor: everything was sent. Touching the pedal’s own controls isn’t detected.',
@@ -73,7 +72,7 @@ export function ConnectionBar() {
         <select aria-label="MIDI channel" value={midiChannel} onChange={(e) => setMidiChannel(Number(e.target.value))}>
           {MIDI_CHANNELS.map((n) => (
             <option key={n} value={n}>
-              CH {String(n).padStart(2, '0')}
+              {midiChannelLabel(n)}
             </option>
           ))}
         </select>

@@ -19,6 +19,9 @@ import {
   applyExpression,
   applyHold,
   applyRamping,
+  encodeDryKill,
+  encodeFactoryReset,
+  encodeMidiChannelSetup,
   encodeParam,
   encodeRandom,
   encodeRecall,
@@ -59,7 +62,10 @@ export type WebMidiStatus = 'pending' | 'available' | 'unavailable';
 
 type EditorStore = {
   working: WorkingState;
+  /** A Global Setting: the MIDI channel the editor sends on, which should be the pedal's. */
   midiChannel: number;
+  /** A Global Setting: no Preset changes it, and Send All never sends it. */
+  dryKill: boolean;
   webMidi: WebMidi | null;
   webMidiStatus: WebMidiStatus;
   /** Virtual Pedal first, then every connected Web MIDI output. */
@@ -95,6 +101,20 @@ type EditorStore = {
   recallSlot(slot: number): void;
   /** Send All, then Save to Slot (CC 111 = n). The UI confirms first; not undoable. */
   storeSlot(slot: number): Promise<void>;
+  /** Turns Dry Kill on or off (CC 57). */
+  setDryKill(on: boolean): void;
+  /** Sends Factory Reset (CC 56), erasing every Slot. The UI confirms first; not undoable. */
+  factoryReset(): void;
+  /**
+   * The MIDI channel wizard's power-up step is done by hand on a real pedal. The Virtual Pedal has no power
+   * lead to pull, so this simulates it there.
+   */
+  pedalPoweredUpForMidiChannel(): void;
+  /**
+   * The last step of the MIDI channel wizard, once the pedal has powered up holding both footswitches:
+   * PC 0 on the chosen MIDI channel sets the pedal to it, and the editor sends on it from then on.
+   */
+  setPedalMidiChannel(midiChannel: number): void;
   clearSent(): void;
   /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
   sendRaw(msg: RawMessage): void;
@@ -107,6 +127,7 @@ type EditorStore = {
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
   isOutputConnected(): boolean;
+  isOutputVirtual(): boolean;
   test(): Promise<void>;
   connectWebMidi(): Promise<void>;
 };
@@ -173,6 +194,7 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       working: defaultWorkingState(),
       performance: defaultPerformanceState(),
       midiChannel: DEFAULT_MIDI_CHANNEL,
+      dryKill: isOn(PARAMS.dryKill.default),
       webMidi: null,
       webMidiStatus: 'pending',
       outputs: [VIRTUAL_PEDAL_PORT],
@@ -232,6 +254,22 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         if (!(await get().sendAll())) return;
         sendToOutput(encodeStore(slot, { midiChannel: get().midiChannel }));
       },
+      setDryKill(on) {
+        set({ dryKill: on });
+        sendToOutput(encodeDryKill(on, { midiChannel: get().midiChannel }));
+      },
+      factoryReset() {
+        sendToOutput(encodeFactoryReset({ midiChannel: get().midiChannel }));
+        syncEvent('factoryReset');
+      },
+      pedalPoweredUpForMidiChannel() {
+        if (get().isOutputVirtual()) virtualPedal.powerUpHoldingBothFootswitches();
+      },
+      setPedalMidiChannel(midiChannel) {
+        sendToOutput(encodeMidiChannelSetup(midiChannel));
+        set({ midiChannel });
+        syncEvent('live');
+      },
       clearSent() {
         set({ sent: [] });
       },
@@ -244,7 +282,9 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
         else if (param?.id === PARAMS.expression.id) set({ performance: applyExpression(performance, msg.value, ctx).performance });
         else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
+        else if (param?.id === PARAMS.dryKill.id) set({ dryKill: isOn(msg.value) });
         sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
+        if (param?.id === PARAMS.factoryReset.id) syncEvent('factoryReset');
         const random = param && randomTargetOf(param.id);
         if (random) syncEvent({ random });
       },
@@ -272,6 +312,9 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         get().webMidi?.selectOutput(id === VIRTUAL_PEDAL_PORT.id ? null : id);
         set({ outputId: id });
         onConnect();
+      },
+      isOutputVirtual() {
+        return get().outputId === VIRTUAL_PEDAL_PORT.id;
       },
       isOutputConnected() {
         const { outputId, webMidi } = get();

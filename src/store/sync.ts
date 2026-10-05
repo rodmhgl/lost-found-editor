@@ -6,8 +6,8 @@ import type { Channel } from '../model/derive';
 
 export type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
 
-/** What can move the Sync Status. Going Live joins this with Slots (#15). */
-export type SyncEvent = 'sendAll' | 'reconnect' | 'edit' | 'recall' | { random: RandomTarget };
+/** What can move the Sync Status. */
+export type SyncEvent = 'sendAll' | 'reconnect' | 'live' | 'factoryReset' | 'edit' | 'recall' | { random: RandomTarget };
 
 /** Channels whose Mode the editor no longer knows; each shows "Mode: unknown" (SPEC.md §5.2). */
 export type UnknownModes = Record<Channel, boolean>;
@@ -30,6 +30,9 @@ export function nextSyncStatus(status: SyncStatus, event: SyncEvent): SyncStatus
     case 'sendAll':
       return 'inSync';
     case 'reconnect':
+    // Live follows the physical knobs, and a Factory Reset puts back defaults: neither is the Working State.
+    case 'live':
+    case 'factoryReset':
       return 'possiblyStale';
     case 'edit':
       // A single edit only fixes one control, so it can never earn trust it didn't have.

@@ -132,3 +132,48 @@ describe('Virtual Pedal: Channel Effects', () => {
     ]);
   });
 });
+
+describe('Virtual Pedal: Global Settings', () => {
+  it('powered up holding both footswitches, adopts the MIDI channel of the first Program Change', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.powerUpHoldingBothFootswitches();
+    pedal.send([0xb4, 0x0f, 0x01]);
+    pedal.send([0xc4, 0]);
+    pedal.send([0xb4, 0x0f, 0x10]);
+    pedal.send([0xc1, 0]);
+
+    expect(pedal.getSnapshot().midiChannel).toBe(5);
+    expect(pedal.getSnapshot().state.mix).toBe(16);
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'Powered up holding both footswitches → waiting for a Program Change to set the MIDI channel',
+      'CC 15 = 1 on MIDI channel 5 → ignored (pedal listens on MIDI channel 2)',
+      'PC 0 on MIDI channel 5 → MIDI channel set to 5',
+      'CC 15 = 16 → Mix',
+      'PC 0 on MIDI channel 2 → ignored (pedal listens on MIDI channel 5)',
+    ]);
+  });
+
+  it('decodes Dry Kill and Clock Listen as on/off', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 57, 1]);
+    pedal.send([0xb1, 51, 127]);
+
+    expect(pedal.getSnapshot().state).toMatchObject({ dryKill: 127, clockListen: 127 });
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual(['CC 57 = 1 → Dry Kill → on', 'CC 51 = 127 → Clock Listen → on']);
+  });
+
+  it('on Factory Reset returns every control to its default, keeping the MIDI channel and Dry Kill (assumed)', () => {
+    const pedal = createVirtualPedal(3);
+
+    pedal.send([0xb2, 15, 100]);
+    pedal.send([0xb2, 57, 127]);
+    pedal.send([0xb2, 56, 127]);
+
+    expect(pedal.getSnapshot()).toMatchObject({ midiChannel: 3, state: { mix: 64, dryKill: 127 } });
+    expect(pedal.getSnapshot().log.at(-1)?.text).toBe(
+      'CC 56 = 127 → Factory Reset → every Slot erased, controls back to defaults (assumed: MIDI channel and Dry Kill kept)',
+    );
+  });
+});

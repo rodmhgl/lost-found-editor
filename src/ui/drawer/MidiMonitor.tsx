@@ -1,5 +1,6 @@
 import { useEditorStore } from '../../store/editorStore';
 import { describeSent } from '../../store/monitor';
+import { midiChannelLabel } from '../midiChannels';
 import { RawMidiPanel } from '../RawMidiPanel';
 
 /** mm:ss.s since the editor started. */
@@ -17,7 +18,7 @@ export function MidiMonitor() {
   return (
     <div className="midi-monitor">
       <div className="monitor-head">
-        <span>Out · CH {String(midiChannel).padStart(2, '0')} · newest first</span>
+        <span>Out · {midiChannelLabel(midiChannel)} · newest first</span>
         <button type="button" className="link-button" onClick={clearSent}>
           Clear
         </button>

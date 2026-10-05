@@ -60,3 +60,13 @@ test('a pedal Random trigger makes the Sync Status Unknown and hides only the af
   await expect(syncStatus).toHaveText('In Sync');
   await expect(page.getByText(/Mode: unknown/)).toHaveCount(0);
 });
+
+test('Clock Listen is a Tempo control that sends CC 51', async ({ page }) => {
+  await page.goto('/');
+  const tempo = page.getByRole('region', { name: 'Tempo' });
+  const log = page.getByRole('region', { name: 'Virtual Pedal' }).getByRole('log');
+
+  await tempo.getByRole('button', { name: /Clock Listen/ }).click();
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 51 = 127 → Clock Listen → on');
+  await expect(tempo.getByRole('button', { name: /Clock Listen/ })).toHaveAttribute('aria-pressed', 'true');
+});

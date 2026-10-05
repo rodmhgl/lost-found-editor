@@ -5,6 +5,9 @@ import {
   applyExpression,
   applyHold,
   applyRamping,
+  encodeDryKill,
+  encodeFactoryReset,
+  encodeMidiChannelSetup,
   encodeRandom,
   encodeRecall,
   encodeSendAll,
@@ -218,6 +221,45 @@ describe('tempo and Performance Controls', () => {
   });
 });
 
+describe('Global Settings', () => {
+  const ctx = { midiChannel: 2 };
+
+  it.each([
+    [true, 127],
+    [false, 0],
+  ])('Dry Kill on=%s sends CC 57 = %i', (on, value) => {
+    expect(encodeDryKill(on, ctx)).toEqual([0xb1, 57, value]);
+  });
+
+  it('Factory Reset sends CC 56 = 127', () => {
+    expect(encodeFactoryReset(ctx)).toEqual([0xb1, 56, 127]);
+  });
+
+  it.each([
+    [1, 0xc0],
+    [5, 0xc4],
+    [16, 0xcf],
+  ])('the MIDI channel wizard sends PC 0 on MIDI channel %i', (midiChannel, status) => {
+    expect(encodeMidiChannelSetup(midiChannel)).toEqual([status, 0]);
+  });
+
+  it('keeps Dry Kill and Factory Reset out of Presets; Clock Listen is saved per Slot (hardware check #8)', () => {
+    expect([PARAMS.dryKill.scope, PARAMS.factoryReset.scope]).toEqual(['global', 'global']);
+    expect(Object.keys(defaultWorkingState())).not.toContain('dryKill');
+    expect(PARAMS.clockListen.scope).toBe('preset');
+  });
+
+  it.each([
+    [127, 127],
+    [1, 127],
+    [0, 0],
+  ])('Clock Listen set to %i sends CC 51 = %i', (value, sent) => {
+    expect(applyAction(defaultWorkingState(), { type: 'setParam', id: 'clockListen', value }, ctx).messages).toEqual([
+      [0xb1, 51, sent],
+    ]);
+  });
+});
+
 describe('Send All', () => {
   const ctx = { midiChannel: 2 };
 
@@ -265,11 +307,12 @@ describe('Send All', () => {
       [0xb1, 103, 127], // L Footswitch
       [0xb1, 53, 6], // L Subdivision: quarter
       [0xb1, 54, 6], // R Subdivision: quarter
+      [0xb1, 51, 0], // Clock Listen
     ]);
   });
 
-  it('never sends Performance Controls: Hold, Ramping, Tap', () => {
-    for (const id of ['lHold', 'rHold', 'ramping', 'tap']) expect(sendAllOrder()).not.toContain(id);
+  it('never sends Performance Controls or Global Settings', () => {
+    for (const id of ['lHold', 'rHold', 'ramping', 'tap', 'dryKill', 'factoryReset']) expect(sendAllOrder()).not.toContain(id);
   });
 });
 

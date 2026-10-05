@@ -256,7 +256,7 @@ A single indicator shows how far the editor trusts that the Working State matche
 | Status | Entered when |
 | --- | --- |
 | **In Sync** | After Send All, or after recalling a Slot the Slot Map has an entry for |
-| **Possibly Stale** | On app launch or reconnect, and after going Live (PC 0) |
+| **Possibly Stale** | On app launch or reconnect, after going Live (PC 0, including the MIDI channel wizard), and after a Factory Reset (hardware check #13) |
 | **Unknown** | After a pedal Random trigger (CC 112–114), or after recalling a Slot with no Slot Map entry |
 
 Editing a single parameter keeps the current status and never upgrades Unknown to In Sync. While Unknown, the affected Channel shows "Mode: unknown". Physical knobs jump: touching one takes over at once, overriding the MIDI value (hardware check #5). The pedal sends no MIDI, so the editor can't detect this, and In Sync always means "In Sync unless the pedal's controls have been touched".

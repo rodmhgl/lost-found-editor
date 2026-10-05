@@ -5,6 +5,7 @@ import { DataDrawer } from './drawer/DataDrawer';
 import { Knob } from './Knob';
 import { ChannelPanel } from './panels/ChannelPanel';
 import { DipPanel } from './panels/DipPanel';
+import { GlobalSettingsPanel } from './panels/GlobalSettingsPanel';
 import { HiddenOptionsPanel } from './panels/HiddenOptionsPanel';
 import { RoutingPanel } from './panels/RoutingPanel';
 import { TempoPanel } from './panels/TempoPanel';
@@ -41,6 +42,7 @@ export function App() {
             <ChannelPanel channel="R" modeUnknown={unknownModes.R} {...channelProps} />
           </section>
           <DipPanel state={working} setParam={setParam} />
+          <GlobalSettingsPanel />
           <VirtualPedalView pedal={virtualPedal} />
           <footer className="affiliation-notice">
             Unofficial, free and open-source editor for the Lost + Found pedal. Not affiliated with or endorsed by the

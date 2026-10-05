@@ -974,7 +974,7 @@ button:disabled {
   cursor: pointer;
 }
 
-.ramping-button {
+.switch-button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -984,18 +984,18 @@ button:disabled {
   background: var(--inset);
 }
 
-.ramping-button[aria-pressed='true'] {
+.switch-button[aria-pressed='true'] {
   background: var(--ink);
   color: var(--paper);
 }
 
-.ramping-label {
+.switch-label {
   font: 700 10px var(--font-sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-.ramping-state {
+.switch-state {
   font: 600 11px var(--font-mono);
   text-transform: uppercase;
 }
@@ -1125,6 +1125,93 @@ button:disabled {
 
 .dip-switch[aria-checked='true'] .dip-switch-label {
   color: var(--ink);
+}
+
+/* ── Global Settings ────────────────────────────────────────────────── */
+
+.global-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.global-card .card-head {
+  flex-basis: 100%;
+}
+
+.global-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.global-label {
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.global-value {
+  font: 600 11px var(--font-mono);
+}
+
+.global-card .switch-button {
+  gap: 16px;
+}
+
+.bar-button.is-danger {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.modal-actions .bar-button.is-danger {
+  background: var(--warning);
+  color: var(--paper);
+}
+
+.modal {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: 400 13px/1.5 var(--font-sans);
+}
+
+.modal::backdrop {
+  background: rgba(29, 27, 23, 0.4);
+}
+
+.modal-title {
+  margin: 0 0 8px;
+  font: 700 15px var(--font-sans);
+}
+
+.modal-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.modal-steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.modal-note {
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 /* ── Virtual Pedal ──────────────────────────────────────────────────── */
