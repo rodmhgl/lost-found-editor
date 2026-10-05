@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_SYNC_STATUS, nextSyncStatus, type SyncStatus } from './sync';
+import { INITIAL_SYNC_STATUS, NO_UNKNOWN_MODES, nextSync, nextSyncStatus, type SyncStatus } from './sync';
 
 const ALL: SyncStatus[] = ['inSync', 'possiblyStale', 'unknown'];
 
@@ -22,5 +22,39 @@ describe('Sync Status', () => {
 
   it.each(ALL)('becomes Unknown after recalling a Slot from %s, as no Slot Map knows it yet', (status) => {
     expect(nextSyncStatus(status, 'recall')).toBe('unknown');
+  });
+
+  it.each(ALL)('becomes Unknown after a pedal Random trigger from %s', (status) => {
+    expect(nextSyncStatus(status, { random: 'L' })).toBe('unknown');
+    expect(nextSyncStatus(status, { random: 'both' })).toBe('unknown');
+  });
+});
+
+describe('Channels whose Mode is unknown', () => {
+  const unknown = (L: boolean, R: boolean) => ({ status: 'unknown' as const, unknownModes: { L, R } });
+
+  it('starts with none', () => {
+    expect(NO_UNKNOWN_MODES).toEqual({ L: false, R: false });
+  });
+
+  it('marks only the Channel a Random trigger affected, or both', () => {
+    const inSync = { status: 'inSync' as const, unknownModes: NO_UNKNOWN_MODES };
+
+    expect(nextSync(inSync, { random: 'L' })).toEqual(unknown(true, false));
+    expect(nextSync(inSync, { random: 'R' })).toEqual(unknown(false, true));
+    expect(nextSync(inSync, { random: 'both' })).toEqual(unknown(true, true));
+    expect(nextSync(unknown(true, false), { random: 'R' })).toEqual(unknown(true, true));
+  });
+
+  it('marks both after recalling a Slot no Slot Map knows', () => {
+    expect(nextSync(unknown(true, false), 'recall')).toEqual(unknown(true, true));
+  });
+
+  it('keeps them through single edits', () => {
+    expect(nextSync(unknown(true, false), 'edit')).toEqual(unknown(true, false));
+  });
+
+  it.each(['sendAll', 'reconnect'] as const)('clears them on %s, as the Sync Status leaves Unknown', (event) => {
+    expect(nextSync(unknown(true, true), event).unknownModes).toEqual(NO_UNKNOWN_MODES);
   });
 });

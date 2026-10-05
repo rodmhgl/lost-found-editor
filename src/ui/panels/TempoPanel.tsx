@@ -1,19 +1,73 @@
 import { useEffect, useRef, useState } from 'react';
-import { PARAMS, isOn } from '../../midi/map';
+import { PARAMS, RANDOM_PARAMS, isOn, type RandomTarget } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
 
 /** How long the Tap button flashes per tap. */
 const TAP_FLASH_MS = 120;
 
-/** Tap tempo, per-Channel subdivisions and Ramping (SPEC.md §3.6, §5.5). */
+/** Laid out as on the pedal: Left, both, Right. */
+const RANDOM_TARGETS: RandomTarget[] = ['L', 'both', 'R'];
+
+/** Space types or opens in these, so it never taps there. */
+const TEXT_ENTRY = 'input:not([type="range"]), select, textarea, [contenteditable]';
+
+/** Space presses these, but only when reached from the keyboard: a button left focused by a mouse click still lets Space tap. */
+const SPACE_PRESSES = 'button, input[type="range"], [role="slider"], [role="switch"], [role="tab"]';
+
+/** Whether Space belongs to the focused control rather than to Tap. */
+function spaceBelongsTo(target: EventTarget | null, mouseFocused: Element | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(TEXT_ENTRY)) return true;
+  const control = target.closest(SPACE_PRESSES);
+  return !!control && control !== mouseFocused;
+}
+
+/** Tap tempo, per-Channel subdivisions, Ramping, Expression and the pedal's Random triggers (SPEC.md §3.6, §5.5). */
 export function TempoPanel() {
   const working = useEditorStore((s) => s.working);
   const ramping = useEditorStore((s) => s.performance.ramping);
+  const expression = useEditorStore((s) => s.performance.expression);
   const bpm = useEditorStore((s) => s.tapTempo.bpm);
-  const { tap, setParam, setRamping } = useEditorStore.getState();
+  const { setParam, setRamping, setExpression, random } = useEditorStore.getState();
   const [flash, setFlash] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  const tap = () => {
+    useEditorStore.getState().tap();
+    setFlash(true);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(false), TAP_FLASH_MS);
+  };
+
+  // Spacebar taps (SPEC.md §5.11), unless focus is on a control that uses Space itself.
+  const tapRef = useRef(tap);
+  tapRef.current = tap;
+  useEffect(() => {
+    // :focus-visible can't tell: Chrome turns it on for any focused control as soon as a key is pressed.
+    let mouseFocused: Element | null = null;
+    const onPointerDown = (e: PointerEvent) => {
+      mouseFocused = e.target instanceof Element ? e.target.closest(SPACE_PRESSES) : null;
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target !== mouseFocused) mouseFocused = null;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (spaceBelongsTo(e.target, mouseFocused)) return;
+      // Also stops a mouse-focused button from being pressed again.
+      e.preventDefault();
+      tapRef.current();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('focusin', onFocusIn);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   const subdivision = (id: 'lSubdivision' | 'rSubdivision', side: string) => (
     <label className="subdivision" title={PARAMS[id].help}>
@@ -32,7 +86,7 @@ export function TempoPanel() {
     <section className="card tempo-card" aria-labelledby="tempo-heading">
       <div className="card-head">
         <h2 id="tempo-heading" className="card-title">
-          Tempo
+          Tempo &amp; Performance
         </h2>
         <span className="card-note">{isOn(working.unsync) ? 'L/R unsynced' : 'shared tempo'}</span>
       </div>
@@ -40,13 +94,8 @@ export function TempoPanel() {
         <button
           type="button"
           className={`tap-button${flash ? ' is-flashing' : ''}`}
-          title={PARAMS.tap.help}
-          onClick={() => {
-            tap();
-            setFlash(true);
-            clearTimeout(flashTimer.current);
-            flashTimer.current = setTimeout(() => setFlash(false), TAP_FLASH_MS);
-          }}
+          title={`${PARAMS.tap.help} Shortcut: Space.`}
+          onClick={tap}
         >
           <span className="tap-label">Tap</span>
           <span className="tap-cc">CC {PARAMS.tap.cc}</span>
@@ -70,6 +119,38 @@ export function TempoPanel() {
         <span className="ramping-label">Ramping · CC {PARAMS.ramping.cc}</span>
         <span className="ramping-state">{ramping ? 'On' : 'Off'}</span>
       </button>
+      <label className="expression" title={`${PARAMS.expression.help} CC ${PARAMS.expression.cc}.`}>
+        <span className="expression-label">Expression</span>
+        <input
+          type="range"
+          aria-label={PARAMS.expression.label}
+          min={PARAMS.expression.min}
+          max={PARAMS.expression.max}
+          value={expression}
+          onChange={(e) => setExpression(Number(e.target.value))}
+        />
+        <output className="expression-value">{expression}</output>
+      </label>
+      <div className="random-row" role="group" aria-label="Pedal Random">
+        <span className="random-label" title={`The pedal's own Random Mode triggers, CC ${PARAMS.randomL.cc}–${PARAMS.randomBoth.cc}.`}>
+          Random
+        </span>
+        {RANDOM_TARGETS.map((target) => {
+          const param = PARAMS[RANDOM_PARAMS[target]];
+          return (
+            <button
+              key={target}
+              type="button"
+              className="random-button"
+              aria-label={param.label}
+              title={`${param.help} CC ${param.cc}.`}
+              onClick={() => random(target)}
+            >
+              {target === 'both' ? 'Both' : target}
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }

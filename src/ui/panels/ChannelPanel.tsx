@@ -2,7 +2,6 @@ import { CHANNEL_PARAMS, PARAMS, isOn, type PresetParamId } from '../../midi/map
 import { channelLabels, deriveEffect, deriveMode, deriveVariant, modifyAmount, type Channel } from '../../model/derive';
 import { EFFECTS, MODE_NAMES } from '../../model/effects';
 import type { PerformanceState, WorkingState } from '../../model/state';
-import type { SyncStatus } from '../../store/sync';
 import { Footswitch } from '../Footswitch';
 import { HoldButton } from '../HoldButton';
 import { Knob } from '../Knob';
@@ -12,7 +11,8 @@ type Props = {
   channel: Channel;
   state: WorkingState;
   performance: PerformanceState;
-  syncStatus: SyncStatus;
+  /** A Random trigger or unknown recall has hidden this Channel's Mode from the editor. */
+  modeUnknown: boolean;
   setParam(id: PresetParamId, value: number): void;
   setHold(channel: Channel, on: boolean): void;
 };
@@ -20,7 +20,7 @@ type Props = {
 const CHANNEL_NAMES = { L: 'Left', R: 'Right' } as const;
 
 /** One Channel: Mode list, Effect readout, TIME/MODIFY, its Hidden Options and footswitches. */
-export function ChannelPanel({ channel, state, performance, syncStatus, setParam, setHold }: Props) {
+export function ChannelPanel({ channel, state, performance, modeUnknown, setParam, setHold }: Props) {
   const ids = CHANNEL_PARAMS[channel];
   const labels = channelLabels(channel, state);
   const effect = deriveEffect(channel, state);
@@ -76,7 +76,7 @@ export function ChannelPanel({ channel, state, performance, syncStatus, setParam
           <span className="sr-only">{headingPrefix}</span>
           {effectName}
         </h2>
-        {syncStatus === 'unknown' && (
+        {modeUnknown && (
           <p className="effect-unknown">Mode: unknown — the pedal may differ. Send All to match it.</p>
         )}
       </div>

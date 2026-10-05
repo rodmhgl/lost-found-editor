@@ -253,6 +253,56 @@ describe('tempo and Performance Controls', () => {
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 52 = 127 → Ramping');
     expect(useEditorStore.getState().performance.ramping).toBe(true);
   });
+
+  it('Expression sends CC 100 at most once per 5 ms, always the final value, and stays out of the Working State', async () => {
+    const { setExpression } = useEditorStore.getState();
+    const working = useEditorStore.getState().working;
+
+    for (let v = 0; v <= 50; v += 10) setExpression(v);
+    await vi.advanceTimersByTimeAsync(5);
+
+    expect(virtualPedal.getSnapshot().log.map((e) => e.text)).toEqual(['CC 100 = 0 → Expression', 'CC 100 = 50 → Expression']);
+    expect(useEditorStore.getState().performance.expression).toBe(50);
+    expect(useEditorStore.getState().working).toBe(working);
+  });
+
+  it.each([
+    ['L', '112', { L: true, R: false }],
+    ['R', '113', { L: false, R: true }],
+    ['both', '114', { L: true, R: true }],
+  ] as const)('Random %s sends CC %s and makes the Sync Status Unknown with the Mode unknown', async (target, cc, unknownModes) => {
+    const done = useEditorStore.getState().sendAll();
+    await vi.runAllTimersAsync();
+    await done;
+    const before = virtualPedal.getSnapshot().log.length;
+
+    useEditorStore.getState().random(target);
+
+    expect(loggedCcs(before)).toEqual([cc]);
+    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'unknown', unknownModes });
+  });
+
+  it('Send All after a Random trigger makes the Modes known again', async () => {
+    useEditorStore.getState().random('L');
+    const done = useEditorStore.getState().sendAll();
+    await vi.runAllTimersAsync();
+    await done;
+
+    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'inSync', unknownModes: { L: false, R: false } });
+  });
+
+  it('Raw MIDI to a Random CC also makes the Sync Status Unknown', () => {
+    useEditorStore.setState({ syncStatus: 'inSync' });
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 113, value: 1 });
+
+    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'unknown', unknownModes: { L: false, R: true } });
+  });
+
+  it('Raw MIDI to CC 100 sets Expression as a value, not on/off', () => {
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 100, value: 70 });
+
+    expect(useEditorStore.getState().performance.expression).toBe(70);
+  });
 });
 
 describe('MIDI Monitor', () => {

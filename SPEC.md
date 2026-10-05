@@ -304,7 +304,7 @@ Layout mirrors the pedal's geometry, not its graphics:
   - footswitch engaged states
   - L/R subdivisions
   - Clock Listen (CC 51)
-  - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo) are **not** included.
+  - Global Settings and Performance Controls (Hold, Expression, Ramping, tap tempo, Random triggers) are **not** included.
   - Footswitch states, subdivisions, Spill/Glue/EQ/Alt and Spread all came back on recall (hardware check #7, judged by ear).
 - **Library:** list with name, notes, created/modified date and Effect summary ("1B Useful Ambience → 5A Impulse Synthesizer"); filter by Effect.
 - **Files** (ADR 0002): one JSON file per Preset (`*.lfpreset.json`), plus **Bundles** (`*.lfbundle.json`) for sharing and backup.

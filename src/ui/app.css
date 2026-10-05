@@ -1000,6 +1000,53 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.expression {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expression input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+
+.expression-label,
+.random-label {
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.expression-value {
+  width: 3ch;
+  text-align: right;
+  font: 600 11px var(--font-mono);
+}
+
+.random-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.random-label {
+  flex: 1;
+}
+
+.random-button {
+  padding: 5px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  background: var(--paper);
+  font: 600 11px var(--font-mono);
+}
+
+.random-button:hover {
+  border-color: var(--ink);
+}
+
 /* ── Dips ───────────────────────────────────────────────────────────── */
 
 .dip-card {

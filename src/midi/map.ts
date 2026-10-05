@@ -456,6 +456,55 @@ export const PARAMS = {
     default: 127,
     help: 'Tap the tempo. Ignored while the pedal follows MIDI clock.',
   },
+  expression: {
+    id: 'expression',
+    label: 'Expression',
+    cc: 100,
+    kind: 'continuous',
+    group: 'tempo',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Moves the Ramp / Expression targets like an expression pedal, from heel (0) to toe (127).',
+  },
+  // The pedal's own Random triggers (SPEC.md §4.6): the editor can't know what they pick.
+  randomL: {
+    id: 'randomL',
+    label: 'Random L Mode',
+    cc: 112,
+    kind: 'trigger',
+    group: 'utility',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 127,
+    help: 'The pedal picks a random Left Mode. The editor can no longer tell which.',
+  },
+  randomR: {
+    id: 'randomR',
+    label: 'Random R Mode',
+    cc: 113,
+    kind: 'trigger',
+    group: 'utility',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 127,
+    help: 'The pedal picks a random Right Mode. The editor can no longer tell which.',
+  },
+  randomBoth: {
+    id: 'randomBoth',
+    label: 'Random Both Modes',
+    cc: 114,
+    kind: 'trigger',
+    group: 'utility',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 127,
+    help: 'The pedal picks random Modes for both Channels. The editor can no longer tell which.',
+  },
 } as const satisfies Record<string, ParamDef>;
 
 export type ParamId = keyof typeof PARAMS;
@@ -472,6 +521,17 @@ export const CHANNEL_PARAMS = {
   L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold', alt: 'lAlt', eq: 'lEq' },
   R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold', alt: 'rAlt', eq: 'rEq' },
 } as const satisfies Record<'L' | 'R', Record<string, ParamId>>;
+
+/** What a pedal Random trigger affects: one Channel or both. */
+export type RandomTarget = 'L' | 'R' | 'both';
+
+/** The Random trigger for each target (CC 112–114). */
+export const RANDOM_PARAMS = { L: 'randomL', R: 'randomR', both: 'randomBoth' } as const satisfies Record<RandomTarget, ParamId>;
+
+/** The target a Random trigger param fires, or undefined for any other param. */
+export function randomTargetOf(id: string): RandomTarget | undefined {
+  return (Object.keys(RANDOM_PARAMS) as RandomTarget[]).find((t) => RANDOM_PARAMS[t] === id);
+}
 
 /** How the pedal reads an on/off control: 0 = off, ≥1 = on. */
 export function isOn(value: number): boolean {

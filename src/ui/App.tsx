@@ -15,10 +15,10 @@ import { VirtualPedalView } from './VirtualPedalView';
 export function App() {
   const working = useEditorStore((s) => s.working);
   const performance = useEditorStore((s) => s.performance);
-  const syncStatus = useEditorStore((s) => s.syncStatus);
+  const unknownModes = useEditorStore((s) => s.unknownModes);
   const setParam = useEditorStore((s) => s.setParam);
   const setHold = useEditorStore((s) => s.setHold);
-  const channelProps = { state: working, performance, syncStatus, setParam, setHold };
+  const channelProps = { state: working, performance, setParam, setHold };
 
   return (
     <div className="app">
@@ -28,7 +28,7 @@ export function App() {
         <main className="main-column">
           <WebMidiNote />
           <section className="console" aria-label="Editor">
-            <ChannelPanel channel="L" {...channelProps} />
+            <ChannelPanel channel="L" modeUnknown={unknownModes.L} {...channelProps} />
             <div className="centre-column">
               <RoutingPanel state={working} setParam={setParam} />
               <div className="card mix-card">
@@ -38,7 +38,7 @@ export function App() {
               <HiddenOptionsPanel state={working} setParam={setParam} />
               <TempoPanel />
             </div>
-            <ChannelPanel channel="R" {...channelProps} />
+            <ChannelPanel channel="R" modeUnknown={unknownModes.R} {...channelProps} />
           </section>
           <DipPanel state={working} setParam={setParam} />
           <VirtualPedalView pedal={virtualPedal} />
