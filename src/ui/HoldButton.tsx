@@ -44,6 +44,7 @@ export function HoldButton({ param, on, name, onChange }: Props) {
       onPointerDown={onPointerDown}
       onPointerUp={release}
       onPointerCancel={release}
+      onPointerLeave={release}
       onLostPointerCapture={release}
       onKeyDown={(e) => {
         if (!isHoldKey(e)) return;
@@ -53,7 +54,8 @@ export function HoldButton({ param, on, name, onChange }: Props) {
       onKeyUp={(e) => isHoldKey(e) && release()}
       onBlur={release}
     >
-      {name ? `Hold · ${name}` : 'Hold'}
+      <span className="hold-name">{name ? `Hold · ${name}` : 'Hold'}</span>
+      <span className="hold-cc">press &amp; hold · CC {param.cc}</span>
     </button>
   );
 }

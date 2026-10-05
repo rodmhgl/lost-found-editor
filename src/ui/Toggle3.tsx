@@ -1,36 +1,47 @@
 import type { ReactNode } from 'react';
 import type { ParamDef } from '../midi/map';
 
+type Position = { label: string; value: number };
+
 type Props = {
   param: ParamDef;
   value: number;
   onChange(value: number): void;
-  /** What the current position selects, e.g. "Mode 3 · Warp" or a routing diagram. */
-  caption: ReactNode;
-  /** Name each position by its label (e.g. "L+R") instead of its number. */
-  named?: boolean;
+  /** `list`: one row per position (Mode lists). `segmented`: a row of segments (Routing, Spread). */
+  variant: 'list' | 'segmented';
+  /** What a position shows; defaults to its label. */
+  renderPosition?(position: Position): ReactNode;
+  /** Its accessible name; defaults to its label. */
+  positionName?(position: Position): string;
+  /** Shows the legend; otherwise it is only spoken. */
+  showLegend?: boolean;
+  size?: 'normal' | 'small';
 };
 
 /** A 3-position toggle; sends positions 1/2/3. */
-export function Toggle3({ param, value, onChange, caption, named }: Props) {
+export function Toggle3({ param, value, onChange, variant, renderPosition, positionName, showLegend, size = 'normal' }: Props) {
   return (
-    <fieldset className="toggle3" title={param.help}>
-      <legend>{param.label}</legend>
+    <fieldset className={`toggle3 toggle3-${variant} toggle3-${size}`} title={param.help}>
+      <legend className={showLegend ? 'toggle3-legend' : 'sr-only'}>
+        {param.label}
+        {showLegend && <span className="toggle3-cc"> · CC {param.cc}</span>}
+      </legend>
       <div className="toggle3-positions">
         {(param.values ?? []).map((pos) => (
-          <label key={pos.value}>
+          <label key={pos.value} className={value === pos.value ? 'is-active' : undefined}>
             <input
               type="radio"
+              className="toggle3-input"
               name={param.id}
               value={pos.value}
               checked={value === pos.value}
+              aria-label={positionName?.(pos) ?? pos.label}
               onChange={() => onChange(pos.value)}
             />
-            {named ? pos.label : pos.value}
+            {renderPosition?.(pos) ?? pos.label}
           </label>
         ))}
       </div>
-      <div className="toggle3-caption">{caption}</div>
     </fieldset>
   );
 }

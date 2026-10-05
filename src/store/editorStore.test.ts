@@ -199,3 +199,78 @@ describe('continuous sends', () => {
     expect(loggedCcs(before)).toEqual(['103', '103']);
   });
 });
+
+describe('Slots', () => {
+  it('recalls a Slot with PC n and, with no Slot Map yet, makes the Sync Status Unknown', () => {
+    const { recallSlot } = useEditorStore.getState();
+
+    recallSlot(7);
+
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 7 → recall Slot 7');
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 7, syncStatus: 'unknown' });
+  });
+
+  it('stores by sending everything first, then CC 111 = Slot number', async () => {
+    const { storeSlot } = useEditorStore.getState();
+
+    const done = storeSlot(9);
+    await vi.runAllTimersAsync();
+    await done;
+
+    const texts = virtualPedal.getSnapshot().log.map((e) => e.text);
+    expect(texts).toHaveLength(sendAllOrder().length + 1);
+    expect(texts.at(-1)).toBe('CC 111 = 9 → (not in MIDI map)');
+    expect(useEditorStore.getState().syncStatus).toBe('inSync');
+  });
+
+  it('does not store when its Send All is abandoned', async () => {
+    const { storeSlot, sendAll } = useEditorStore.getState();
+
+    const done = storeSlot(9);
+    void sendAll();
+    await vi.runAllTimersAsync();
+    await done;
+
+    expect(loggedCcs(0)).not.toContain('111');
+  });
+});
+
+describe('tempo and Performance Controls', () => {
+  it('Tap sends CC 93 and measures BPM from the editor’s own timing', () => {
+    const { tap } = useEditorStore.getState();
+
+    tap();
+    vi.advanceTimersByTime(500);
+    tap();
+
+    expect(loggedCcs(0)).toEqual(['93', '93']);
+    expect(useEditorStore.getState().tapTempo.bpm).toBe(120);
+  });
+
+  it('Ramping sends CC 52 and stays out of the Working State', () => {
+    useEditorStore.getState().setRamping(true);
+
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 52 = 127 → Ramping');
+    expect(useEditorStore.getState().performance.ramping).toBe(true);
+  });
+});
+
+describe('MIDI Monitor', () => {
+  it('logs every outgoing message newest first, one row per CC while it repeats', async () => {
+    const { setParam, recallSlot, clearSent } = useEditorStore.getState();
+
+    setParam('mix', 10);
+    setParam('lModeToggle', 2);
+    setParam('lModeToggle', 3);
+    recallSlot(4);
+    await vi.runAllTimersAsync();
+
+    expect(useEditorStore.getState().sent.map((m) => m.bytes)).toEqual([
+      [0xc1, 4],
+      [0xb1, 21, 3],
+      [0xb1, 15, 10],
+    ]);
+    clearSent();
+    expect(useEditorStore.getState().sent).toEqual([]);
+  });
+});

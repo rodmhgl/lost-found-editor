@@ -1,19 +1,31 @@
 import { useEffect, useState } from 'react';
+import { slotNumber, slotReach } from '../model/slots';
 import { useEditorStore } from '../store/editorStore';
-import { SYNC_STATUS_LABELS } from '../store/sync';
+import { useLayoutStore } from '../store/layoutStore';
+import { SYNC_STATUS_LABELS, type SyncStatus } from '../store/sync';
+import { StoreButton } from './StoreButton';
 
 const MIDI_CHANNELS = Array.from({ length: 16 }, (_, i) => i + 1);
 
-/** Output, MIDI channel, connection indicator, Test, Send All and Sync Status (SPEC.md §5.1, §5.2). */
+const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
+  inSync: 'The pedal should match the editor: everything was sent. Touching the pedal’s own controls isn’t detected.',
+  possiblyStale: 'Since launch or reconnecting, the pedal may hold anything. Send All to match it.',
+  unknown: 'A Slot was recalled that the editor doesn’t know. Send All to match it.',
+};
+
+/**
+ * The top bar: Sync Status, output, MIDI channel, connection indicator, Test, Send All, the
+ * selected Slot and the Data drawer button (SPEC.md §5.1, §5.2).
+ */
 export function ConnectionBar() {
   const {
     outputs,
     outputId,
     midiChannel,
-    webMidiStatus,
     syncStatus,
     autoSendAll,
     sendingAll,
+    selectedSlot,
     setOutput,
     setMidiChannel,
     setAutoSendAll,
@@ -21,6 +33,8 @@ export function ConnectionBar() {
     test,
     connectWebMidi,
   } = useEditorStore();
+  const drawerOpen = useLayoutStore((s) => s.drawerOpen);
+  const toggleDrawer = useLayoutStore((s) => s.toggleDrawer);
   // Subscribing to `outputs` above re-renders this on every hot-plug, which re-reads the connection state.
   const connected = useEditorStore.getState().isOutputConnected();
   const [testing, setTesting] = useState(false);
@@ -32,10 +46,22 @@ export function ConnectionBar() {
   const selectedMissing = !outputs.some((p) => p.id === outputId);
 
   return (
-    <section className="panel connection-bar" aria-label="Connection">
-      <label>
-        MIDI output
-        <select value={outputId} onChange={(e) => setOutput(e.target.value)}>
+    <header className="top-bar" aria-label="Connection">
+      <h1 className="wordmark">
+        L+F<span> / Editor</span>
+      </h1>
+      <output className={`sync-pill is-${syncStatus}`} aria-label="Sync Status" title={SYNC_STATUS_HELP[syncStatus]}>
+        {SYNC_STATUS_LABELS[syncStatus]}
+      </output>
+      <div className="connection">
+        <output
+          className={`connection-dot ${connected ? 'is-connected' : 'is-disconnected'}`}
+          aria-label="Connection status"
+          title={connected ? 'Connected' : 'Disconnected'}
+        >
+          <span className="sr-only">{connected ? 'Connected' : 'Disconnected'}</span>
+        </output>
+        <select aria-label="MIDI output" value={outputId} onChange={(e) => setOutput(e.target.value)}>
           {outputs.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -43,56 +69,67 @@ export function ConnectionBar() {
           ))}
           {selectedMissing && <option value={outputId}>(unplugged)</option>}
         </select>
-      </label>
-      <label>
-        MIDI channel
-        <select value={midiChannel} onChange={(e) => setMidiChannel(Number(e.target.value))}>
+        <span aria-hidden="true">·</span>
+        <select aria-label="MIDI channel" value={midiChannel} onChange={(e) => setMidiChannel(Number(e.target.value))}>
           {MIDI_CHANNELS.map((n) => (
             <option key={n} value={n}>
-              {n}
+              CH {String(n).padStart(2, '0')}
             </option>
           ))}
         </select>
-      </label>
-      <output className={`connection-status ${connected ? 'is-connected' : 'is-disconnected'}`} aria-label="Connection status">
-        {connected ? 'Connected' : 'Disconnected'}
-      </output>
-      <button
-        type="button"
-        disabled={!connected || testing}
-        title="Turns the R Footswitch on, then off, so you can see its LED change."
-        onClick={async () => {
-          setTesting(true);
-          await test();
-          setTesting(false);
-        }}
-      >
-        Test
-      </button>
-      <button
-        type="button"
-        disabled={!connected || sendingAll}
-        title="Sends every control in the editor to the pedal, so the two match."
-        onClick={() => sendAll()}
-      >
-        Send All
-      </button>
-      <label>
-        <input type="checkbox" checked={autoSendAll} onChange={(e) => setAutoSendAll(e.target.checked)} />
-        Send All on connect
-      </label>
-      <output
-        className={`sync-status is-${syncStatus}`}
-        aria-label="Sync Status"
-        title="How far the editor trusts that the pedal matches the screen. Touching the pedal's own controls isn't detected."
-      >
-        {SYNC_STATUS_LABELS[syncStatus]}
-      </output>
-      {webMidiStatus === 'unavailable' && (
-        <p className="connection-note" role="status">
-          Web MIDI is unavailable — use Chrome or Edge and allow MIDI access. The Virtual Pedal still works.
-        </p>
-      )}
-    </section>
+        <button
+          type="button"
+          className="text-button"
+          disabled={!connected || testing}
+          title="Turns the R Footswitch on, then off, so you can see its LED change."
+          onClick={async () => {
+            setTesting(true);
+            await test();
+            setTesting(false);
+          }}
+        >
+          Test
+        </button>
+        <label className="auto-send" title="Send everything whenever the output connects or reconnects.">
+          <input type="checkbox" checked={autoSendAll} onChange={(e) => setAutoSendAll(e.target.checked)} />
+          Send All on connect
+        </label>
+      </div>
+      <div className="current-slot" title={`The Slot that Store writes to: ${slotReach(selectedSlot)}`}>
+        {slotNumber(selectedSlot)} · {slotReach(selectedSlot)}
+      </div>
+      <div className="top-actions">
+        <button
+          type="button"
+          className={`bar-button${drawerOpen ? ' is-inverted' : ''}`}
+          aria-expanded={drawerOpen}
+          aria-controls="data-drawer"
+          onClick={toggleDrawer}
+        >
+          Data {drawerOpen ? '◂' : '▸'}
+        </button>
+        <button
+          type="button"
+          className="bar-button"
+          disabled={!connected || sendingAll}
+          title="Sends every control in the editor to the pedal, so the two match."
+          onClick={() => sendAll()}
+        >
+          Send All
+        </button>
+        <StoreButton slot={selectedSlot} label={`Store to ${slotNumber(selectedSlot)}`} className="bar-button is-primary" />
+      </div>
+    </header>
+  );
+}
+
+/** Shown above the console when the browser offers no Web MIDI. */
+export function WebMidiNote() {
+  const webMidiStatus = useEditorStore((s) => s.webMidiStatus);
+  if (webMidiStatus !== 'unavailable') return null;
+  return (
+    <p className="connection-note" role="status">
+      Web MIDI is unavailable — use Chrome or Edge and allow MIDI access. The Virtual Pedal still works.
+    </p>
   );
 }

@@ -4,7 +4,7 @@ import { PARAMS, type ParamId, type PresetParamId } from '../midi/map';
 export type WorkingState = Record<PresetParamId, number>;
 
 /** Performance Controls: sent to the pedal but never stored in a Preset. */
-export type PerformanceState = { lHold: boolean; rHold: boolean };
+export type PerformanceState = { lHold: boolean; rHold: boolean; ramping: boolean };
 
 /** Every control the pedal itself holds, whatever its scope. What the Virtual Pedal simulates. */
 export type PedalState = Record<ParamId, number>;
@@ -18,7 +18,7 @@ export function defaultWorkingState(): WorkingState {
 }
 
 export function defaultPerformanceState(): PerformanceState {
-  return { lHold: false, rHold: false };
+  return { lHold: false, rHold: false, ramping: false };
 }
 
 export function defaultPedalState(): PedalState {

@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 test('Raw MIDI sends a CC and a Program Change exactly as typed', async ({ page }) => {
   await page.goto('/');
   const log = page.getByRole('region', { name: 'Virtual Pedal' }).getByRole('log');
+  await page.getByRole('button', { name: /^Data/ }).click();
+  await page.getByRole('tab', { name: /MIDI Monitor/ }).click();
   await page.getByText('Raw MIDI (hardware checks)').click();
 
   const cc = page.getByRole('form', { name: 'Send CC' });
@@ -12,7 +14,7 @@ test('Raw MIDI sends a CC and a Program Change exactly as typed', async ({ page 
   // Sent unclamped (0, not 1); the pedal reads 0 as position 1, and so does the editor.
   await expect(log.getByRole('listitem').last()).toHaveText('CC 21 = 0 → L Mode toggle → Mode 1');
   await expect(
-    page.getByRole('region', { name: 'Editor' }).getByRole('group', { name: 'L Mode toggle' }).getByRole('radio', { name: '1', exact: true }),
+    page.getByRole('region', { name: 'Editor' }).getByRole('group', { name: 'L Mode toggle' }).getByRole('radio', { name: /^Position 1 ·/ }),
   ).toBeChecked();
 
   const pc = page.getByRole('form', { name: 'Send Program Change' });
@@ -23,6 +25,8 @@ test('Raw MIDI sends a CC and a Program Change exactly as typed', async ({ page 
 
 test('Raw MIDI refuses Factory Reset unless explicitly allowed', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: /^Data/ }).click();
+  await page.getByRole('tab', { name: /MIDI Monitor/ }).click();
   await page.getByText('Raw MIDI (hardware checks)').click();
   const cc = page.getByRole('form', { name: 'Send CC' });
 

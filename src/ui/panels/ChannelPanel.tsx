@@ -1,8 +1,8 @@
-import { CHANNEL_PARAMS, PARAMS, type PresetParamId } from '../../midi/map';
-import { channelLabels, deriveEffect, deriveMode, type Channel } from '../../model/derive';
-import { MODE_NAMES } from '../../model/effects';
+import { CHANNEL_PARAMS, PARAMS, isOn, type PresetParamId } from '../../midi/map';
+import { channelLabels, deriveEffect, deriveMode, deriveVariant, modifyAmount, type Channel } from '../../model/derive';
+import { EFFECTS, MODE_NAMES } from '../../model/effects';
 import type { PerformanceState, WorkingState } from '../../model/state';
-import { DipSwitch } from '../DipSwitch';
+import type { SyncStatus } from '../../store/sync';
 import { Footswitch } from '../Footswitch';
 import { HoldButton } from '../HoldButton';
 import { Knob } from '../Knob';
@@ -12,64 +12,92 @@ type Props = {
   channel: Channel;
   state: WorkingState;
   performance: PerformanceState;
+  syncStatus: SyncStatus;
   setParam(id: PresetParamId, value: number): void;
   setHold(channel: Channel, on: boolean): void;
 };
 
-/** One Channel's controls, captioned by its derived Effect. */
-export function ChannelPanel({ channel, state, performance, setParam, setHold }: Props) {
+const CHANNEL_NAMES = { L: 'Left', R: 'Right' } as const;
+
+/** One Channel: Mode list, Effect readout, TIME/MODIFY, its Hidden Options and footswitches. */
+export function ChannelPanel({ channel, state, performance, syncStatus, setParam, setHold }: Props) {
   const ids = CHANNEL_PARAMS[channel];
-  const c = {
-    time: PARAMS[ids.time],
-    modify: PARAMS[ids.modify],
-    toggle: PARAMS[ids.toggle],
-    swap: PARAMS[ids.swap],
-    footswitch: PARAMS[ids.footswitch],
-    hold: PARAMS[ids.hold],
-  };
   const labels = channelLabels(channel, state);
-  const mode = deriveMode(channel, state);
+  const effect = deriveEffect(channel, state);
+  const modify = state[ids.modify];
+  const variant = deriveVariant(modify);
   const headingId = `channel-${channel}-heading`;
+  const accent = channel === 'L' ? 'left' : 'ink';
+
+  // The heading reads in full (e.g. "LEFT · 2B Pitch Repeater"); only the Effect name shows.
+  const effectName = effect ? EFFECTS[effect].name : labels.modifyReadout;
+  const headingPrefix = labels.header.slice(0, labels.header.length - effectName.length);
+
+  const knob = (id: PresetParamId, caption: string, extra: Partial<Parameters<typeof Knob>[0]> = {}) => (
+    <Knob param={PARAMS[id]} value={state[id]} caption={caption} accent={accent} onChange={(v) => setParam(id, v)} {...extra} />
+  );
+  const time = knob(ids.time, labels.time);
+  const modifyKnob = knob(ids.modify, labels.modify, { readout: labels.modifyReadout, bipolar: true });
 
   return (
-    <section className="channel" aria-labelledby={headingId}>
-      <h2 id={headingId} className="channel-effect">
-        {labels.header}
-      </h2>
-      <p className="channel-secondary">
-        ALT: <span>{labels.alt}</span> · Hold: <span>{labels.hold}</span>
-      </p>
-      <Knob
-        param={c.time}
-        value={state[c.time.id]}
-        caption={labels.time}
-        onChange={(v) => setParam(c.time.id, v)}
-      />
-      <Knob
-        param={c.modify}
-        value={state[c.modify.id]}
-        caption={labels.modify}
-        readout={labels.modifyReadout}
-        bipolar
-        onChange={(v) => setParam(c.modify.id, v)}
-      />
+    <section className={`card channel channel-${channel}`} aria-labelledby={headingId}>
+      <div className="channel-head">
+        <span className="channel-name">{CHANNEL_NAMES[channel]}</span>
+        <span className="channel-engine">{isOn(state[ids.footswitch]) ? 'Engine on' : 'Bypassed'}</span>
+      </div>
+
       <Toggle3
-        param={c.toggle}
-        value={state[c.toggle.id]}
-        caption={`Mode ${mode} · ${MODE_NAMES[mode]}`}
-        onChange={(v) => setParam(c.toggle.id, v)}
+        param={PARAMS[ids.toggle]}
+        value={state[ids.toggle]}
+        variant="list"
+        onChange={(v) => setParam(ids.toggle, v)}
+        positionName={(pos) => {
+          const mode = deriveMode(channel, { ...state, [ids.toggle]: pos.value });
+          return `Position ${pos.value} · Mode ${mode} ${MODE_NAMES[mode]}`;
+        }}
+        renderPosition={(pos) => {
+          const mode = deriveMode(channel, { ...state, [ids.toggle]: pos.value });
+          return (
+            <>
+              <span className="mode-name">{MODE_NAMES[mode]}</span>
+              <span className="mode-variants">
+                {EFFECTS[`${mode}A`].name} · {EFFECTS[`${mode}B`].name}
+              </span>
+            </>
+          );
+        }}
       />
-      <DipSwitch param={c.swap} value={state[c.swap.id]} onChange={(v) => setParam(c.swap.id, v)} />
-      <div className="footswitches">
-        <Footswitch
-          param={c.footswitch}
-          value={state[c.footswitch.id]}
-          onChange={(v) => setParam(c.footswitch.id, v)}
-        />
+
+      <div className="effect-readout">
+        <div className="effect-modify">
+          Modify {variant === 'none' ? '—' : variant} · {variant === 'none' ? 'noon' : `${modifyAmount(modify)}%`}
+        </div>
+        <h2 id={headingId} className="effect-name">
+          <span className="sr-only">{headingPrefix}</span>
+          {effectName}
+        </h2>
+        {syncStatus === 'unknown' && (
+          <p className="effect-unknown">Mode: unknown — the pedal may differ. Send All to match it.</p>
+        )}
+      </div>
+
+      <div className="channel-knobs">
+        {channel === 'L' ? time : modifyKnob}
+        {channel === 'L' ? modifyKnob : time}
+      </div>
+
+      <div className="hidden-strip">
+        <span className="strip-label">Hidden</span>
+        {knob(ids.alt, effect ? labels.alt : 'Alt', { size: 'small' })}
+        {knob(ids.eq, 'EQ', { size: 'small' })}
+      </div>
+
+      <div className="footswitch-row">
+        <Footswitch param={PARAMS[ids.footswitch]} value={state[ids.footswitch]} onChange={(v) => setParam(ids.footswitch, v)} />
         <HoldButton
-          param={c.hold}
-          on={performance[c.hold.id]}
-          name={deriveEffect(channel, state) ? labels.hold : null}
+          param={PARAMS[ids.hold]}
+          on={performance[ids.hold]}
+          name={effect ? labels.hold : null}
           onChange={(on) => setHold(channel, on)}
         />
       </div>

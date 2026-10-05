@@ -245,7 +245,7 @@ The pedal follows external MIDI clock when CC 51 ≥ 1. In v1 the editor only fo
 ### 5.1 Device connection
 
 - MIDI output dropdown (auto-refreshes on hot-plug; includes **Virtual Pedal**), MIDI input dropdown, MIDI channel selector and a connection indicator.
-- **Send All** pushes the full Working State to the pedal in this order: dips → toggles → Hidden Options → knobs → footswitches. Messages are throttled (~2 ms apart, configurable).
+- **Send All** pushes the full Working State to the pedal in this order: dips → toggles → Hidden Options → knobs → footswitches → subdivisions. Messages are throttled (~2 ms apart, configurable).
 - Auto Send All on connect (setting, default on).
 - Test button: toggles the R footswitch on and off so the user can see the LED change.
 
@@ -358,7 +358,7 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
   - auto Send All on connect
   - send throttle (ms)
   - knob drag sensitivity
-  - theme (dark default)
+  - theme (light default; a dark theme to follow)
   - UI scale (75–200%)
   - show CC numbers
   - confirm before overwrite
