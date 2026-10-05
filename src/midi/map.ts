@@ -17,6 +17,8 @@ export type ParamDef = {
   min: number;
   max: number;
   default: number;
+  /** A centre the knob marks and snaps back to on double-click (e.g. flat EQ, unity Wet Volume). */
+  detent?: number;
   help: string;
 };
 
@@ -88,6 +90,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
+    detent: MODIFY_NOON,
     help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   rModify: {
@@ -100,6 +103,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: MODIFY_NOON,
+    detent: MODIFY_NOON,
     help: 'Bipolar: below noon selects Variant A, above noon Variant B; distance past the noon dead zone is the amount.',
   },
   lModeToggle: {
@@ -183,6 +187,124 @@ export const PARAMS = {
     default: 1,
     help: 'L→R: Left into Right (series). L+R: side by side (parallel). R→L: Right into Left (series).',
   },
+  // Hidden Options (SPEC.md §3.4, §4.2). Defaults from the pedal manual's Hidden Options page;
+  // the manual gives none for ALT or Ramp Speed, so noon is assumed.
+  rampSpeed: {
+    id: 'rampSpeed',
+    label: 'Ramp Speed',
+    cc: 20,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    help: 'How fast ramping moves; on the pedal, the MIX knob sets this while ramping.',
+  },
+  lAlt: {
+    id: 'lAlt',
+    label: 'L Alt',
+    cc: 24,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    help: 'A third, Effect-specific control for the Left Channel; its meaning follows the Left Effect.',
+  },
+  spill: {
+    id: 'spill',
+    label: 'Spill',
+    cc: 25,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'Series routing only: feeds the dry signal into the second effect too. None to unity.',
+  },
+  rAlt: {
+    id: 'rAlt',
+    label: 'R Alt',
+    cc: 26,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    help: 'A third, Effect-specific control for the Right Channel; its meaning follows the Right Effect.',
+  },
+  lEq: {
+    id: 'lEq',
+    label: 'L EQ',
+    cc: 27,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    detent: 64,
+    help: 'Left Channel tone: counter-clockwise darker, clockwise brighter, noon flat.',
+  },
+  glue: {
+    id: 'glue',
+    label: 'Glue',
+    cc: 28,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 0,
+    help: 'End-of-chain compression that turns to overdrive as it rises. None to max.',
+  },
+  rEq: {
+    id: 'rEq',
+    label: 'R EQ',
+    cc: 29,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    detent: 64,
+    help: 'Right Channel tone: counter-clockwise darker, clockwise brighter, noon flat.',
+  },
+  wetVolume: {
+    id: 'wetVolume',
+    label: 'Wet Volume',
+    cc: 30,
+    kind: 'continuous',
+    group: 'hidden',
+    scope: 'preset',
+    min: 0,
+    max: 127,
+    default: 64,
+    detent: 64,
+    help: 'Level of the wet signal; noon is about unity.',
+  },
+  spread: {
+    id: 'spread',
+    label: 'Spread',
+    cc: 32,
+    kind: 'toggle3',
+    values: [
+      { label: 'L only', value: 1 },
+      { label: 'Both', value: 2 },
+      { label: 'R only', value: 3 },
+    ],
+    group: 'hidden',
+    scope: 'preset',
+    min: 1,
+    max: 3,
+    default: 2,
+    help: 'Which Channels get stereo spread (with the Spread dip on): Left only, both, or Right only.',
+  },
   rFootswitch: {
     id: 'rFootswitch',
     label: 'R Footswitch',
@@ -248,8 +370,8 @@ const byCc = new Map<number, ParamDef>(Object.values(PARAMS).map((p) => [p.cc, p
 
 /** The raw controls belonging to each Channel. */
 export const CHANNEL_PARAMS = {
-  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold' },
-  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold' },
+  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold', alt: 'lAlt', eq: 'lEq' },
+  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold', alt: 'rAlt', eq: 'rEq' },
 } as const satisfies Record<'L' | 'R', Record<string, ParamId>>;
 
 /** How the pedal reads an on/off control: 0 = off, ≥1 = on. */

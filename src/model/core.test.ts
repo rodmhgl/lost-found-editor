@@ -87,6 +87,45 @@ describe('applyAction: Routing, Blend and footswitches', () => {
   });
 });
 
+describe('applyAction: Hidden Options', () => {
+  const ctx = { midiChannel: 2 };
+
+  it.each([
+    ['lAlt', 24, 10],
+    ['spill', 25, 127],
+    ['rAlt', 26, 99],
+    ['lEq', 27, 0],
+    ['glue', 28, 64],
+    ['rEq', 29, 127],
+    ['wetVolume', 30, 80],
+    ['rampSpeed', 20, 5],
+    ['spread', 32, 1],
+    ['spread', 32, 2],
+    ['spread', 32, 3],
+  ] as const)('%s sends CC %i = %i on MIDI channel 2', (id, cc, value) => {
+    const result = applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx);
+
+    expect(result.messages).toEqual([[0xb1, cc, value]]);
+    expect(result.state[id]).toBe(value);
+  });
+
+  it('sends Spread only as positions 1/2/3', () => {
+    const low = applyAction(defaultWorkingState(), { type: 'setParam', id: 'spread', value: 0 }, ctx);
+    const high = applyAction(defaultWorkingState(), { type: 'setParam', id: 'spread', value: 7 }, ctx);
+
+    expect(low.messages).toEqual([[0xb1, 32, 1]]);
+    expect(high.messages).toEqual([[0xb1, 32, 3]]);
+  });
+
+  it('starts from the pedal defaults: Spill and Glue off, EQ and Wet Volume at noon, Spread on Both', () => {
+    const state = defaultWorkingState();
+
+    expect([state.spill, state.glue]).toEqual([0, 0]);
+    expect([state.lEq, state.rEq, state.wetVolume]).toEqual([64, 64, 64]);
+    expect(state.spread).toBe(2);
+  });
+});
+
 describe('applyHold', () => {
   const ctx = { midiChannel: 2 };
 
@@ -122,7 +161,7 @@ describe('Send All', () => {
   });
 
   it('encodes the Working State as CCs on the MIDI channel, in Send All order', () => {
-    const state = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127 };
+    const state = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127, glue: 90, spread: 3 };
 
     expect(encodeSendAll(state, ctx)).toEqual([
       [0xb1, 74, 127], // L Swap
@@ -130,6 +169,15 @@ describe('Send All', () => {
       [0xb1, 21, 1], // L Mode toggle
       [0xb1, 23, 1], // R Mode toggle
       [0xb1, 22, 2], // Routing
+      [0xb1, 20, 64], // Ramp Speed
+      [0xb1, 24, 64], // L Alt
+      [0xb1, 25, 0], // Spill
+      [0xb1, 26, 64], // R Alt
+      [0xb1, 27, 64], // L EQ
+      [0xb1, 28, 90], // Glue
+      [0xb1, 29, 64], // R EQ
+      [0xb1, 30, 64], // Wet Volume
+      [0xb1, 32, 3], // Spread
       [0xb1, 14, 64], // L Time
       [0xb1, 15, 100], // Mix
       [0xb1, 16, 64], // R Time
