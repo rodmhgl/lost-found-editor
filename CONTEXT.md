@@ -70,7 +70,7 @@ _Avoid_: Shadow map
 Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it belongs to the Preset.)
 
 **Performance Controls**:
-Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo.
+Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo, and the pedal Random triggers (Random L, R or Both Modes).
 
 ## Sync
 
