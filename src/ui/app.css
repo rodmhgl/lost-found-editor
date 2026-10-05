@@ -352,6 +352,23 @@ body {
   background: #5cc27a;
 }
 
+.sync-status {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.sync-status.is-inSync {
+  border-color: #5cc27a;
+  color: #5cc27a;
+}
+
+.sync-status.is-unknown {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .connection-note {
   flex-basis: 100%;
   margin: 0;

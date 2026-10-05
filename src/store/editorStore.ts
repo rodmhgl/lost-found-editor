@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
-import { DEFAULT_MIDI_CHANNEL, clampToParam, isOn, paramByCc, type PresetParamId } from '../midi/map';
-import { VIRTUAL_PEDAL_PORT, createVirtualPedal } from '../midi/transport/virtual';
+import { DEFAULT_MIDI_CHANNEL, PARAMS, clampToParam, isOn, paramByCc, type PresetParamId } from '../midi/map';
+import { createThrottle } from '../midi/throttle';
+import { VIRTUAL_PEDAL_PORT, createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import type { MidiPort } from '../midi/transport/types';
 import { requestWebMidi, type WebMidi } from '../midi/transport/webmidi';
-import { applyAction, applyHold } from '../model/core';
+import { applyAction, applyHold, encodeParam, sendAllOrder } from '../model/core';
 import type { Channel } from '../model/derive';
 import {
   defaultPerformanceState,
@@ -12,11 +13,16 @@ import {
   type PerformanceState,
   type WorkingState,
 } from '../model/state';
-
-export const virtualPedal = createVirtualPedal();
+import { INITIAL_SYNC_STATUS, nextSyncStatus, type SyncEvent, type SyncStatus } from './sync';
 
 /** How long the Test button holds the R Footswitch on, so the LED change is visible. */
 const TEST_HOLD_MS = 600;
+
+/** Gap between Send All messages (SPEC.md §5.1). */
+export const DEFAULT_SEND_THROTTLE_MS = 2;
+
+/** Continuous controls send at most one message per this many ms each (SPEC.md §5.11). */
+const CONTINUOUS_SEND_MS = 5;
 
 export type RawMessage = { kind: 'cc'; cc: number; value: number } | { kind: 'pc'; program: number };
 
@@ -31,11 +37,20 @@ type EditorStore = {
   outputs: MidiPort[];
   outputId: string;
   performance: PerformanceState;
+  syncStatus: SyncStatus;
+  /** Send All whenever an output is connected or reconnected. */
+  autoSendAll: boolean;
+  /** Gap between Send All messages, in ms. */
+  sendThrottleMs: number;
+  sendingAll: boolean;
   setParam(id: PresetParamId, value: number): void;
   /** Engages (on) or releases a Channel's Hold. */
   setHold(channel: Channel, on: boolean): void;
   /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
   sendRaw(msg: RawMessage): void;
+  /** Transmits the full Working State, throttled; the Sync Status is In Sync once it finishes. */
+  sendAll(): Promise<void>;
+  setAutoSendAll(on: boolean): void;
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
   isOutputConnected(): boolean;
@@ -43,77 +58,134 @@ type EditorStore = {
   connectWebMidi(): Promise<void>;
 };
 
-export const useEditorStore = create<EditorStore>((set, get) => ({
-  working: defaultWorkingState(),
-  performance: defaultPerformanceState(),
-  midiChannel: DEFAULT_MIDI_CHANNEL,
-  webMidi: null,
-  webMidiStatus: 'pending',
-  outputs: [VIRTUAL_PEDAL_PORT],
-  outputId: VIRTUAL_PEDAL_PORT.id,
-  setParam(id, value) {
-    const { working, midiChannel } = get();
-    const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel });
-    set({ working: result.state });
-    result.messages.forEach((m) => sendToOutput(m));
-  },
-  setHold(channel, on) {
-    const { performance, midiChannel } = get();
-    const result = applyHold(performance, { channel, on }, { midiChannel });
-    set({ performance: result.performance });
-    result.messages.forEach((m) => sendToOutput(m));
-  },
-  sendRaw(msg) {
-    const { working, performance, midiChannel } = get();
-    if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
-    // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
-    const param = paramByCc(msg.cc);
-    if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
-    else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
-    sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
-  },
-  setMidiChannel(midiChannel) {
-    set({ midiChannel });
-  },
-  setOutput(id) {
-    get().webMidi?.selectOutput(id === VIRTUAL_PEDAL_PORT.id ? null : id);
-    set({ outputId: id });
-  },
-  isOutputConnected() {
-    const { outputId, webMidi } = get();
-    return outputId === VIRTUAL_PEDAL_PORT.id || !!webMidi?.isConnected(outputId);
-  },
-  async test() {
-    const { setParam } = get();
-    setParam('rFootswitch', 127);
-    await new Promise((resolve) => setTimeout(resolve, TEST_HOLD_MS));
-    setParam('rFootswitch', 0);
-  },
-  connectWebMidi() {
-    webMidiRequest ??= requestAndListen();
-    return webMidiRequest;
-  },
-}));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function sendToOutput(bytes: MidiMessage) {
-  const { outputId, webMidi } = useEditorStore.getState();
-  if (outputId === VIRTUAL_PEDAL_PORT.id) virtualPedal.send(bytes);
-  else webMidi?.send(bytes);
+/** The editor's state and actions, sending to `virtualPedal` whenever it is the selected output. */
+export function createEditorStore(virtualPedal: VirtualPedal) {
+  /** Bumped to abandon a Send All in progress: a newer one started, or the output changed. */
+  let sendAllRun = 0;
+  /** Shared so React StrictMode's double effect asks the browser only once. */
+  let webMidiRequest: Promise<void> | undefined;
+
+  const store = create<EditorStore>((set, get) => {
+    const sendToOutput = (bytes: MidiMessage) => {
+      const { outputId, webMidi } = get();
+      if (outputId === VIRTUAL_PEDAL_PORT.id) virtualPedal.send(bytes);
+      else webMidi?.send(bytes);
+    };
+    const continuousThrottle = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
+    const syncEvent = (event: SyncEvent) => set({ syncStatus: nextSyncStatus(get().syncStatus, event) });
+    const abandonSendAll = () => {
+      sendAllRun++;
+      set({ sendingAll: false });
+    };
+
+    /** The selected output has just become reachable: the pedal may hold anything. */
+    const onConnect = () => {
+      abandonSendAll();
+      syncEvent('reconnect');
+      if (get().autoSendAll && get().isOutputConnected()) void get().sendAll();
+    };
+
+    const requestAndListen = async () => {
+      const webMidi = await requestWebMidi();
+      if (!webMidi) {
+        set({ webMidiStatus: 'unavailable' });
+        return;
+      }
+      // A new outputs array on every port change also re-renders the connection indicator.
+      // Web MIDI has already changed by the time it reports a port change, so compare the outputs list instead.
+      const selectedOutputListed = () => get().outputs.some((p) => p.id === get().outputId);
+      const refresh = () => {
+        const wasConnected = selectedOutputListed();
+        set({ outputs: [VIRTUAL_PEDAL_PORT, ...webMidi.listOutputs()] });
+        const connected = selectedOutputListed();
+        if (connected && !wasConnected) onConnect();
+        if (!connected && wasConnected) abandonSendAll();
+      };
+      webMidi.onPortsChange(refresh);
+      set({ webMidi, webMidiStatus: 'available' });
+      refresh();
+    };
+
+    return {
+      working: defaultWorkingState(),
+      performance: defaultPerformanceState(),
+      midiChannel: DEFAULT_MIDI_CHANNEL,
+      webMidi: null,
+      webMidiStatus: 'pending',
+      outputs: [VIRTUAL_PEDAL_PORT],
+      outputId: VIRTUAL_PEDAL_PORT.id,
+      syncStatus: INITIAL_SYNC_STATUS,
+      autoSendAll: true,
+      sendThrottleMs: DEFAULT_SEND_THROTTLE_MS,
+      sendingAll: false,
+      setParam(id, value) {
+        const { working, midiChannel } = get();
+        const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel });
+        set({ working: result.state });
+        syncEvent('edit');
+        const throttled = PARAMS[id].kind === 'continuous';
+        result.messages.forEach((m) => (throttled ? continuousThrottle.send(id, m) : sendToOutput(m)));
+      },
+      setHold(channel, on) {
+        const { performance, midiChannel } = get();
+        const result = applyHold(performance, { channel, on }, { midiChannel });
+        set({ performance: result.performance });
+        result.messages.forEach((m) => sendToOutput(m));
+      },
+      sendRaw(msg) {
+        const { working, performance, midiChannel } = get();
+        if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
+        // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
+        const param = paramByCc(msg.cc);
+        if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
+        else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
+        sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
+      },
+      async sendAll() {
+        const run = ++sendAllRun;
+        set({ sendingAll: true });
+        for (const [i, id] of sendAllOrder().entries()) {
+          if (i > 0) await sleep(get().sendThrottleMs);
+          if (run !== sendAllRun) return;
+          // Read the latest state each step, so an edit made mid-way isn't overwritten with an older value.
+          const { working, midiChannel } = get();
+          sendToOutput(encodeParam(working, id, { midiChannel }));
+        }
+        set({ sendingAll: false });
+        syncEvent('sendAll');
+      },
+      setAutoSendAll(autoSendAll) {
+        set({ autoSendAll });
+      },
+      setMidiChannel(midiChannel) {
+        set({ midiChannel });
+      },
+      setOutput(id) {
+        get().webMidi?.selectOutput(id === VIRTUAL_PEDAL_PORT.id ? null : id);
+        set({ outputId: id });
+        onConnect();
+      },
+      isOutputConnected() {
+        const { outputId, webMidi } = get();
+        return outputId === VIRTUAL_PEDAL_PORT.id || !!webMidi?.isConnected(outputId);
+      },
+      async test() {
+        const { setParam } = get();
+        setParam('rFootswitch', 127);
+        await sleep(TEST_HOLD_MS);
+        setParam('rFootswitch', 0);
+      },
+      connectWebMidi() {
+        webMidiRequest ??= requestAndListen();
+        return webMidiRequest;
+      },
+    };
+  });
+  return store;
 }
 
-/** Shared so React StrictMode's double effect asks the browser only once. */
-let webMidiRequest: Promise<void> | undefined;
+export const virtualPedal = createVirtualPedal();
 
-async function requestAndListen() {
-  const set = useEditorStore.setState;
-  const webMidi = await requestWebMidi();
-  if (!webMidi) {
-    set({ webMidiStatus: 'unavailable' });
-    return;
-  }
-  // A new outputs array on every port change also re-renders the connection indicator.
-  const refresh = () => set({ outputs: [VIRTUAL_PEDAL_PORT, ...webMidi.listOutputs()] });
-  webMidi.onPortsChange(refresh);
-  set({ webMidi, webMidiStatus: 'available' });
-  refresh();
-}
+export const useEditorStore = createEditorStore(virtualPedal);

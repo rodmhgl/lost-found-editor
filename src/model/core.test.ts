@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, applyHold } from './core';
+import { PARAMS } from '../midi/map';
+import { applyAction, applyHold, encodeSendAll, sendAllOrder } from './core';
 import { defaultPerformanceState, defaultWorkingState } from './state';
 
 describe('applyAction: setParam', () => {
@@ -105,5 +106,43 @@ describe('applyHold', () => {
     const result = applyHold({ lHold: false, rHold: true }, { channel: 'L', on: true }, ctx);
 
     expect(result.performance).toEqual({ lHold: true, rHold: true });
+  });
+});
+
+describe('Send All', () => {
+  const ctx = { midiChannel: 2 };
+
+  it('sends every Working State control once, in order dips → toggles → Hidden Options → knobs → footswitches', () => {
+    const groups = sendAllOrder().map((id) => PARAMS[id].group);
+    const rank = (g: string) => ['dipRamp', 'dipCustom', 'toggle', 'hidden', 'knob', 'footswitch'].indexOf(g);
+
+    expect(groups.map(rank)).toEqual([...groups.map(rank)].sort((a, b) => a - b));
+    expect(new Set(sendAllOrder())).toEqual(new Set(Object.keys(defaultWorkingState())));
+    expect(sendAllOrder()).toHaveLength(Object.keys(defaultWorkingState()).length);
+  });
+
+  it('encodes the Working State as CCs on the MIDI channel, in Send All order', () => {
+    const state = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127 };
+
+    expect(encodeSendAll(state, ctx)).toEqual([
+      [0xb1, 74, 127], // L Swap
+      [0xb1, 75, 0], // R Swap
+      [0xb1, 21, 1], // L Mode toggle
+      [0xb1, 23, 1], // R Mode toggle
+      [0xb1, 22, 2], // Routing
+      [0xb1, 14, 64], // L Time
+      [0xb1, 15, 100], // Mix
+      [0xb1, 16, 64], // R Time
+      [0xb1, 17, 64], // L Modify
+      [0xb1, 19, 64], // R Modify
+      [0xb1, 18, 64], // Blend
+      [0xb1, 102, 0], // R Footswitch
+      [0xb1, 103, 127], // L Footswitch
+    ]);
+  });
+
+  it('never sends Hold, which is a Performance Control', () => {
+    expect(sendAllOrder()).not.toContain('lHold');
+    expect(sendAllOrder()).not.toContain('rHold');
   });
 });
