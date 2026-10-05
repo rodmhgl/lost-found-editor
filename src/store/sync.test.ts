@@ -19,4 +19,8 @@ describe('Sync Status', () => {
   it.each(ALL)('stays %s after a single edit', (status) => {
     expect(nextSyncStatus(status, 'edit')).toBe(status);
   });
+
+  it.each(ALL)('becomes Unknown after recalling a Slot from %s, as no Slot Map knows it yet', (status) => {
+    expect(nextSyncStatus(status, 'recall')).toBe('unknown');
+  });
 });

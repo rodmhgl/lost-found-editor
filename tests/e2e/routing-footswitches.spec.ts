@@ -34,12 +34,12 @@ test('Routing toggle sends CC 22 and redraws the routing diagram; Blend follows 
   const routing = editor.getByRole('group', { name: 'Routing' });
 
   await expect(editor.getByRole('img', { name: /^Routing:/ })).toHaveAccessibleName('Routing: L→R (series)');
-  await expect(editor.getByText('Blend · R level')).toBeVisible();
+  await expect(editor.getByText('Blend = level of Right')).toBeVisible();
 
   await routing.getByRole('radio', { name: 'L+R' }).check();
   await expect(log.getByRole('listitem').last()).toHaveText('CC 22 = 2 → Routing → L+R');
   await expect(editor.getByRole('img', { name: /^Routing:/ })).toHaveAccessibleName('Routing: L+R (parallel)');
-  await expect(editor.getByText('Blend · L/R balance')).toBeVisible();
+  await expect(editor.getByText('Blend = L/R balance')).toBeVisible();
 
   await routing.getByRole('radio', { name: 'R→L' }).check();
   await expect(log.getByRole('listitem').last()).toHaveText('CC 22 = 3 → Routing → R→L');
@@ -60,7 +60,7 @@ test('Hold acts while pressed and is named after the Effect', async ({ page }) =
   const modify = editor.getByRole('slider', { name: 'L Modify' });
   await modify.focus();
   for (let i = 0; i < 10; i++) await modify.press('ArrowDown');
-  await expect(hold).toHaveText('Hold · Freeze');
+  await expect(hold).toContainText('Hold · Freeze');
 
   await hold.hover();
   await page.mouse.down();

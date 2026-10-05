@@ -5,14 +5,16 @@ import { createThrottle } from '../midi/throttle';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import type { MidiPort } from '../midi/transport/types';
 import { requestWebMidi, type WebMidi } from '../midi/transport/webmidi';
-import { applyAction, applyHold, encodeParam, sendAllOrder } from '../model/core';
+import { applyAction, applyHold, applyRamping, encodeParam, encodeRecall, encodeStore, encodeTap, sendAllOrder } from '../model/core';
 import type { Channel } from '../model/derive';
+import { INITIAL_TAP_STATE, nextTap, type TapState } from '../model/tempo';
 import {
   defaultPerformanceState,
   defaultWorkingState,
   type PerformanceState,
   type WorkingState,
 } from '../model/state';
+import { logSent, type SentMessage } from './monitor';
 import { INITIAL_SYNC_STATUS, nextSyncStatus, type SyncEvent, type SyncStatus } from './sync';
 
 /** How long the Test button holds the R Footswitch on, so the LED change is visible. */
@@ -43,13 +45,31 @@ type EditorStore = {
   /** Gap between Send All messages, in ms. */
   sendThrottleMs: number;
   sendingAll: boolean;
+  /** Outgoing messages for the MIDI Monitor, newest first. */
+  sent: SentMessage[];
+  /** The Slot the Slot controls act on, 1–122. */
+  selectedSlot: number;
+  tapTempo: TapState;
   setParam(id: PresetParamId, value: number): void;
   /** Engages (on) or releases a Channel's Hold. */
   setHold(channel: Channel, on: boolean): void;
+  /** Turns ramping on (127) or off (0). A Performance Control. */
+  setRamping(on: boolean): void;
+  /** Sends Tap Tempo and updates the editor's own BPM. */
+  tap(): void;
+  selectSlot(slot: number): void;
+  /** Recalls a Slot with PC n. With no Slot Map yet, the editor can't know what it holds: Unknown. */
+  recallSlot(slot: number): void;
+  /** Send All, then Save to Slot (CC 111 = n). The UI confirms first; not undoable. */
+  storeSlot(slot: number): Promise<void>;
+  clearSent(): void;
   /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
   sendRaw(msg: RawMessage): void;
-  /** Transmits the full Working State, throttled; the Sync Status is In Sync once it finishes. */
-  sendAll(): Promise<void>;
+  /**
+   * Transmits the full Working State, throttled; the Sync Status is In Sync once it finishes.
+   * Resolves false if it was abandoned (the output changed or another Send All began).
+   */
+  sendAll(): Promise<boolean>;
   setAutoSendAll(on: boolean): void;
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
@@ -60,18 +80,23 @@ type EditorStore = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Monitor times count from when the editor started. */
+const startedAt = Date.now();
+
 /** The editor's state and actions, sending to `virtualPedal` whenever it is the selected output. */
 export function createEditorStore(virtualPedal: VirtualPedal) {
   /** Bumped to abandon a Send All in progress: a newer one started, or the output changed. */
   let sendAllRun = 0;
   /** Shared so React StrictMode's double effect asks the browser only once. */
   let webMidiRequest: Promise<void> | undefined;
+  let nextSentId = 1;
 
   const store = create<EditorStore>((set, get) => {
     const sendToOutput = (bytes: MidiMessage) => {
       const { outputId, webMidi } = get();
       if (outputId === VIRTUAL_PEDAL_PORT.id) virtualPedal.send(bytes);
       else webMidi?.send(bytes);
+      set({ sent: logSent(get().sent, { id: nextSentId++, at: Date.now() - startedAt, bytes }) });
     };
     const continuousThrottle = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
     const syncEvent = (event: SyncEvent) => set({ syncStatus: nextSyncStatus(get().syncStatus, event) });
@@ -120,6 +145,9 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       autoSendAll: true,
       sendThrottleMs: DEFAULT_SEND_THROTTLE_MS,
       sendingAll: false,
+      sent: [],
+      selectedSlot: 1,
+      tapTempo: INITIAL_TAP_STATE,
       setParam(id, value) {
         const { working, midiChannel } = get();
         const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel });
@@ -133,6 +161,32 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         const result = applyHold(performance, { channel, on }, { midiChannel });
         set({ performance: result.performance });
         result.messages.forEach((m) => sendToOutput(m));
+      },
+      setRamping(on) {
+        const { performance, midiChannel } = get();
+        const result = applyRamping(performance, on, { midiChannel });
+        set({ performance: result.performance });
+        result.messages.forEach((m) => sendToOutput(m));
+      },
+      tap() {
+        set({ tapTempo: nextTap(get().tapTempo, Date.now()) });
+        sendToOutput(encodeTap({ midiChannel: get().midiChannel }));
+      },
+      selectSlot(selectedSlot) {
+        set({ selectedSlot });
+      },
+      recallSlot(slot) {
+        set({ selectedSlot: slot });
+        sendToOutput(encodeRecall(slot, { midiChannel: get().midiChannel }));
+        syncEvent('recall');
+      },
+      async storeSlot(slot) {
+        // Abandoned part-way, the pedal may not hold the Working State, so storing it would save the wrong thing.
+        if (!(await get().sendAll())) return;
+        sendToOutput(encodeStore(slot, { midiChannel: get().midiChannel }));
+      },
+      clearSent() {
+        set({ sent: [] });
       },
       sendRaw(msg) {
         const { working, performance, midiChannel } = get();
@@ -148,13 +202,14 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         set({ sendingAll: true });
         for (const [i, id] of sendAllOrder().entries()) {
           if (i > 0) await sleep(get().sendThrottleMs);
-          if (run !== sendAllRun) return;
+          if (run !== sendAllRun) return false;
           // Read the latest state each step, so an edit made mid-way isn't overwritten with an older value.
           const { working, midiChannel } = get();
           sendToOutput(encodeParam(working, id, { midiChannel }));
         }
         set({ sendingAll: false });
         syncEvent('sendAll');
+        return true;
       },
       setAutoSendAll(autoSendAll) {
         set({ autoSendAll });

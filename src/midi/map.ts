@@ -12,7 +12,7 @@ export type ParamDef = {
   cc: number;
   kind: 'continuous' | 'toggle3' | 'switch' | 'trigger' | 'enum';
   values?: { label: string; value: number }[];
-  group: 'knob' | 'hidden' | 'toggle' | 'dipRamp' | 'dipCustom' | 'footswitch' | 'utility';
+  group: 'knob' | 'hidden' | 'toggle' | 'dipRamp' | 'dipCustom' | 'footswitch' | 'tempo' | 'utility';
   scope: 'preset' | 'global' | 'performance';
   min: number;
   max: number;
@@ -42,6 +42,41 @@ const SWITCH_VALUES = [
   { label: 'Off', value: 0 },
   { label: 'On', value: 127 },
 ];
+
+/** Tap subdivisions (SPEC.md §4.6); the pedal reads anything above 11 as double whole, so it sends 12. */
+const SUBDIVISIONS = [
+  'thirty-second',
+  'sixteenth',
+  'triplet sixteenth',
+  'eighth',
+  'triplet eighth',
+  'dotted eighth',
+  'quarter',
+  'triplet quarter',
+  'dotted quarter',
+  'half',
+  'dotted half',
+  'whole',
+  'double whole',
+].map((label, value) => ({ label, value }));
+
+/** The pedal's numbered memory locations; PC n recalls Slot n (SPEC.md §4.7). */
+export const SLOT_COUNT = 122;
+
+/** Program Change 0 puts the pedal in Live mode. */
+export const LIVE_PROGRAM = 0;
+
+/** Save to Slot: value = Slot number (SPEC.md §4.6). */
+export const SAVE_TO_SLOT_CC = 111;
+
+const dip = <Id extends string>(
+  id: Id,
+  label: string,
+  cc: number,
+  group: 'dipRamp' | 'dipCustom',
+  help: string,
+  values: { label: string; value: number }[] = SWITCH_VALUES,
+) => ({ id, label, cc, kind: 'switch', values, group, scope: 'preset', min: 0, max: 127, default: 0, help }) as const;
 
 export const PARAMS = {
   lTime: {
@@ -132,32 +167,43 @@ export const PARAMS = {
     default: 1,
     help: 'Selects Mode 4/5/6 for the Right Channel, or 1/2/3 with R Swap on.',
   },
-  lSwap: {
-    id: 'lSwap',
-    label: 'L Swap',
-    cc: 74,
-    kind: 'switch',
-    values: SWITCH_VALUES,
-    group: 'dipCustom',
-    scope: 'preset',
-    min: 0,
-    max: 127,
-    default: 0,
-    help: 'Gives the Left Channel the right-hand Modes 4–6.',
-  },
-  rSwap: {
-    id: 'rSwap',
-    label: 'R Swap',
-    cc: 75,
-    kind: 'switch',
-    values: SWITCH_VALUES,
-    group: 'dipCustom',
-    scope: 'preset',
-    min: 0,
-    max: 127,
-    default: 0,
-    help: 'Gives the Right Channel the left-hand Modes 1–3.',
-  },
+  // Dip switches (SPEC.md §3.5, §4.5), left to right as seen from above the pedal.
+  lTimeTarget: dip('lTimeTarget', 'L Time target', 61, 'dipRamp', 'Lets ramping or an expression pedal move L Time.'),
+  lModifyTarget: dip('lModifyTarget', 'L Modify target', 62, 'dipRamp', 'Lets ramping or an expression pedal move L Modify.'),
+  blendTarget: dip('blendTarget', 'Blend target', 63, 'dipRamp', 'Lets ramping or an expression pedal move Blend.'),
+  rModifyTarget: dip('rModifyTarget', 'R Modify target', 64, 'dipRamp', 'Lets ramping or an expression pedal move R Modify.'),
+  rTimeTarget: dip('rTimeTarget', 'R Time target', 65, 'dipRamp', 'Lets ramping or an expression pedal move R Time.'),
+  bounce: dip('bounce', 'Bounce', 66, 'dipRamp', 'Ramping moves the targets back and forth continuously, instead of once when the pedal turns on.'),
+  sweep: dip(
+    'sweep',
+    'Sweep',
+    67,
+    'dipRamp',
+    'Where the ramp or expression range sits: below the knob’s position (B) or above it (T).',
+    [
+      { label: 'B', value: 0 },
+      { label: 'T', value: 127 },
+    ],
+  ),
+  polarity: dip(
+    'polarity',
+    'Polarity',
+    68,
+    'dipRamp',
+    'Which way an expression pedal moves the targets: forward (F) or reversed (R).',
+    [
+      { label: 'F', value: 0 },
+      { label: 'R', value: 127 },
+    ],
+  ),
+  miso: dip('miso', 'Miso', 71, 'dipCustom', 'Mono in, stereo out: spreads a mono input across both outputs.'),
+  spreadDip: dip('spreadDip', 'Spread dip', 72, 'dipCustom', 'Turns on stereo processing; each Mode makes its own stereo image. The Spread Hidden Option picks which Channels get it.'),
+  latch: dip('latch', 'Latch', 73, 'dipCustom', 'On the pedal, makes footswitch Hold latch instead of acting while held. Makes no difference over MIDI.'),
+  lSwap: dip('lSwap', 'L Swap', 74, 'dipCustom', 'Gives the Left Channel the right-hand Modes 4–6.'),
+  rSwap: dip('rSwap', 'R Swap', 75, 'dipCustom', 'Gives the Right Channel the left-hand Modes 1–3.'),
+  unsync: dip('unsync', 'Unsync', 76, 'dipCustom', 'Gives each Channel its own tempo, for free-running effects and a smoother TIME knob.'),
+  trails: dip('trails', 'Trails', 77, 'dipCustom', 'Lets the effects fade out naturally after the pedal is bypassed.'),
+  bank: dip('bank', 'Bank', 78, 'dipCustom', 'Moves the preset toggle to Toggle Slots 3 and 4.'),
   blend: {
     id: 'blend',
     label: 'Blend',
@@ -356,6 +402,59 @@ export const PARAMS = {
     max: 127,
     default: 0,
     help: 'Engages the Right Effect’s Hold while pressed, like holding the right footswitch.',
+  },
+  // Tempo (SPEC.md §3.6, §4.6).
+  lSubdivision: {
+    id: 'lSubdivision',
+    label: 'L Subdivision',
+    cc: 53,
+    kind: 'enum',
+    values: SUBDIVISIONS,
+    group: 'tempo',
+    scope: 'preset',
+    min: 0,
+    max: 12,
+    default: 6,
+    help: 'How the Left Channel divides the tapped tempo.',
+  },
+  rSubdivision: {
+    id: 'rSubdivision',
+    label: 'R Subdivision',
+    cc: 54,
+    kind: 'enum',
+    values: SUBDIVISIONS,
+    group: 'tempo',
+    scope: 'preset',
+    min: 0,
+    max: 12,
+    default: 6,
+    help: 'How the Right Channel divides the tapped tempo.',
+  },
+  ramping: {
+    id: 'ramping',
+    label: 'Ramping',
+    cc: 52,
+    kind: 'switch',
+    values: SWITCH_VALUES,
+    group: 'tempo',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 0,
+    // CC 52 is "Stop Ramping" in the manual: 0 stops the ramp, ≥1 lets it run (hardware check #1).
+    help: 'Lets ramping run (On) or stops it (Off).',
+  },
+  tap: {
+    id: 'tap',
+    label: 'Tap Tempo',
+    cc: 93,
+    kind: 'trigger',
+    group: 'tempo',
+    scope: 'performance',
+    min: 0,
+    max: 127,
+    default: 127,
+    help: 'Tap the tempo. Ignored while the pedal follows MIDI clock.',
   },
 } as const satisfies Record<string, ParamDef>;
 

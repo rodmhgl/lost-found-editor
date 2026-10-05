@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('selecting MIDI channel 5 sends status 0xB4', async ({ page }) => {
   await page.goto('/');
-  const connection = page.getByRole('region', { name: 'Connection' });
+  const connection = page.getByRole('banner', { name: 'Connection' });
   const log = page.getByRole('region', { name: 'Virtual Pedal' }).getByRole('log');
 
   await connection.getByLabel('MIDI channel').selectOption('5');

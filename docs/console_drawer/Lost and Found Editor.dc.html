@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#e9e6e0;font-family:Archivo,system-ui,sans-serif}a{color:#2a5bd7}a:hover{color:#163a99}.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}.dv-tname{font:600 13px/1.2 system-ui,sans-serif;color:#1a1a1a}.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 12px/1.3 system-ui,sans-serif;color:rgba(0,0,0,.6)}.dv-card{max-width:100%;border:1px solid rgba(0,0,0,.1);border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.08);overflow:hidden}.dv-opt:target .dv-oid{background:#2a78d6;color:#fff}.dv-next{margin:26px 0 0;font:12px/1.5 system-ui,sans-serif;color:rgba(0,0,0,.55)}</style>
+</helmet>
+<div style="padding:40px 44px 8px;max-width:980px;display:flex;flex-direction:column;gap:10px">
+<div style="font:700 26px/1.1 Archivo;font-stretch:90%;color:#1a1a1a">Lost + Found — MIDI editor directions</div>
+<div style="font:400 13px/1.55 system-ui,sans-serif;color:rgba(0,0,0,.62);text-wrap:pretty">Assumptions: desktop web app over WebMIDI via a MIDIbox. Model covers both channels (Left: Reverb / Pitch / Warp · Right: Delay / Synth / Bend, each with A↔B on Modify, noon = no effect), routing L→R / L+R / R→L, Mix, Blend, the Hidden Options (Alt, EQ, Spill, Glue), the 8 customize dips, ramp/expression target dips, and 122 Slots (1–4 reachable from the toggle). CC numbers, Modify dead zone (58–69), effect labels and the 122-Slot layout now follow the MIDI manual via the repo's map.ts / SPEC.md; TIME / MODIFY / ALT captions follow the active Effect. All three options share one live state: drag any knob or slider (shift = fine, double-click = reset), click modes, routing, presets, dips — the others follow.</div>
+</div>
+<section class="dv-turn" id="t4">
+<div class="dv-thd"><a class="dv-tid" href="#t4">4</a><span class="dv-tname"><a class="dv-oid" href="#3a">3a</a> with <a class="dv-oid" href="#2c">2c</a> as a drawer</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="4a">
+<div class="dv-olabel"><a class="dv-oid" href="#4a">4a</a>Console + data drawer — <a class="dv-oid" href="#3a">3a</a> with <a class="dv-oid" href="#2c">2c</a>'s parameter table, MIDI monitor and Slot map in a slide-over drawer (DATA button in the top bar)</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:Archivo;position:relative">
+<div style="position:absolute;top:53px;right:0;bottom:0;width:560px;background:#f3efe6;border-left:1.5px solid #1d1b17;box-shadow:-14px 0 32px rgba(60,40,10,.16);transform:{{ drawer.tf }};transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;z-index:5;font-family:'IBM Plex Mono'">
+<div style="display:flex;align-items:stretch;border-bottom:1px solid #1d1b17;height:44px">
+<sc-for list="{{ dtabs }}" as="t" hint-placeholder-count="3">
+<div onClick="{{ t.pick }}" style="padding:0 18px;display:flex;align-items:center;gap:8px;font:600 11px 'IBM Plex Mono';letter-spacing:.1em;border-right:1px solid #d4ccbb;background:{{ t.bg }};color:{{ t.color }};cursor:pointer;white-space:nowrap">{{ t.n }}<span style="font-size:10px;opacity:.7">{{ t.badge }}</span></div>
+</sc-for>
+<div style="flex:1"></div>
+<div onClick="{{ drawer.toggle }}" style="width:44px;display:flex;align-items:center;justify-content:center;border-left:1px solid #d4ccbb;font:500 16px 'IBM Plex Mono';cursor:pointer">×</div>
+</div>
+<div style="flex:1;overflow:auto;padding:14px 20px">
+<sc-if value="{{ dIsParams }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:96px 56px 40px minmax(0,1fr) 32px 52px;gap:0 10px;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em;padding:0 0 8px;border-bottom:1px solid #1d1b17">
+<div>PARAM</div><div>LAYER</div><div>CC</div><div>VALUE</div><div style="text-align:right">VAL</div><div style="text-align:center">TARGET</div>
+</div>
+<sc-for list="{{ params }}" as="r" hint-placeholder-count="14">
+<div style="display:grid;grid-template-columns:96px 56px 40px minmax(0,1fr) 32px 52px;gap:0 10px;align-items:center;height:32px;border-bottom:1px solid #e2dbcc;font:500 12px 'IBM Plex Mono'">
+<div style="font-weight:600;display:flex;align-items:center;gap:7px;white-space:nowrap"><div style="width:6px;height:6px;flex:none;background:{{ r.accP }}"></div>{{ r.label }}</div>
+<div style="color:#6f6a60">{{ r.layer }}</div>
+<div style="color:#6f6a60">{{ r.cc }}</div>
+<div onPointerDown="{{ r.down }}" onDoubleClick="{{ r.reset }}" style="height:14px;background:#e6dfd0;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;top:0;bottom:0;width:{{ r.pct }};background:{{ r.accP }}"></div><div style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:{{ r.mid }}"></div></div>
+<div style="text-align:right;font-weight:600">{{ r.val }}</div>
+<sc-if value="{{ r.mod }}" hint-placeholder-val="{{ true }}">
+<div onClick="{{ r.tRamp }}" title="{{ r.dipCc }}" style="justify-self:center;width:14px;height:14px;border:1.5px solid #1d1b17;background:{{ r.rampP }};cursor:pointer"></div>
+</sc-if>
+<sc-if value="{{ r.noMod }}" hint-placeholder-val="{{ false }}">
+<div style="text-align:center;color:#b5ad9c">·</div>
+</sc-if>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{ dIsMonitor }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;justify-content:space-between;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em;padding-bottom:8px;border-bottom:1px solid #1d1b17"><span>OUT · CH 02 · newest first</span><span onClick="{{ clearLog }}" style="cursor:pointer;text-decoration:underline">CLEAR</span></div>
+<sc-if value="{{ logEmpty }}" hint-placeholder-val="{{ true }}">
+<div style="font:500 12px/1.5 'IBM Plex Mono';color:#6f6a60;padding:20px 0">Move a control to see outgoing messages.</div>
+</sc-if>
+<sc-for list="{{ log }}" as="l" hint-placeholder-count="0">
+<div style="display:grid;grid-template-columns:68px 40px 48px 48px minmax(0,1fr);font:500 12px/30px 'IBM Plex Mono';border-bottom:1px dotted #d4ccbb">
+<div style="color:#6f6a60">{{ l.t }}</div><div>{{ l.type }}</div><div>{{ l.num }}</div><div style="font-weight:600">{{ l.v }}</div><div style="color:#6f6a60;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ l.label }}</div>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{ dIsSlots }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="border:1px solid #1d1b17;background:#fbf8f1;padding:14px;display:flex;flex-direction:column;gap:8px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em">SLOT {{ cur.slotLabel }} · {{ curSlot.toggle }}</div>
+<div style="font:700 22px/1.1 Archivo">{{ cur.name }}</div>
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ curSlot.combo }}</div>
+<div style="display:flex;gap:6px;margin-top:4px">
+<div onClick="{{ curSlot.recall }}" style="padding:7px 12px;border:1px solid #1d1b17;font:600 11px 'IBM Plex Mono';cursor:pointer;white-space:nowrap">RECALL · PC {{ curSlot.pc }}</div>
+<div onClick="{{ save }}" style="padding:7px 12px;background:#1d1b17;color:#f3efe6;font:600 11px 'IBM Plex Mono';cursor:pointer;white-space:nowrap">SEND ALL + STORE · CC 111</div>
+</div>
+</div>
+<div style="display:flex;gap:16px;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em"><span>SLOT MAP · PC 1–122</span><span>■ toggle slots 1–4</span></div>
+<div style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px">
+<sc-for list="{{ presetsAll }}" as="p" hint-placeholder-count="122">
+<div onClick="{{ p.pick }}" title="{{ p.name }}" style="height:28px;background:{{ p.bgLabP }};color:{{ p.colorLabP }};font:500 10px/28px 'IBM Plex Mono';text-align:center;cursor:pointer;outline:{{ p.outlineP }}">{{ p.n }}</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</div>
+<div style="height:52px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid #1d1b17">
+<div style="font:800 15px Archivo;font-stretch:75%;letter-spacing:.06em">L+F<span style="color:#6f6a60;font-weight:500"> / EDITOR</span></div>
+<div onClick="{{ sync.cycle }}" title="{{ sync.desc }}" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid {{ sync.border }};border-radius:20px;cursor:pointer;white-space:nowrap"><div style="width:8px;height:8px;border-radius:50%;background:{{ sync.dot }}"></div><div style="font:600 11px Archivo;letter-spacing:.06em">{{ sync.label }}</div></div>
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;white-space:nowrap">MIDIbox · CH 02</div>
+<div style="flex:1"></div>
+<div style="font:600 13px Archivo">{{ cur.slotLabel }} · {{ cur.name }}</div>
+<div style="font:500 11px 'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:6px">
+<div onClick="{{ drawer.toggle }}" style="padding:8px 12px;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap;background:{{ drawer.btnBg }};color:{{ drawer.btnColor }};border:1px solid #1d1b17">DATA {{ drawer.arrow }}</div>
+<div onClick="{{ sendAll }}" style="padding:8px 12px;border:1px solid #1d1b17;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SEND ALL</div>
+<div onClick="{{ toggleCmp }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;display:flex;gap:6px">COMPARE <span style="font-family:'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cmp }}</span></div>
+<div onClick="{{ randomize }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer">RANDOMIZE</div>
+<div onClick="{{ save }}" style="padding:8px 14px;background:#1d1b17;color:#f3efe6;border-radius:6px;font:700 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SAVE TO {{ cur.slotLabel }}</div>
+</div>
+</div>
+<div style="display:flex">
+<div style="width:220px;box-sizing:border-box;flex:none;border-right:1px solid #1d1b17;padding:18px 14px;display:flex;flex-direction:column;gap:14px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60">TOGGLE SLOTS</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<sc-for list="{{ presetsOnboard }}" as="p" hint-placeholder-count="4">
+<div onClick="{{ p.pick }}" style="height:58px;border-radius:6px;border:1px solid {{ p.borderP }};background:{{ p.bgP }};padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
+<div style="font:600 9px 'IBM Plex Mono';color:#6f6a60">{{ p.tn }}</div>
+<div style="font:600 12px/1.15 Archivo">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60;margin-top:6px">SLOTS 5–122 · PC</div>
+<div style="display:flex;flex-direction:column;gap:1px">
+<sc-for list="{{ presetsMidiShort }}" as="p" hint-placeholder-count="12">
+<div onClick="{{ p.pick }}" style="display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:5px;background:{{ p.bgP }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;width:24px">{{ p.n }}</div>
+<div style="font:500 13px Archivo;color:{{ p.colorP }}">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex:1;min-width:0;padding:18px;display:flex;flex-direction:column;gap:16px">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 250px minmax(0,1fr);gap:16px">
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:oklch(0.66 0.16 58)">LEFT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ fsL.state }}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoL.side }} · {{ infoL.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoL.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsL }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsL2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div onClick="{{ fsL.toggle }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;background:#f3efe6"><div style="width:12px;height:12px;border-radius:50%;background:{{ fsL.led }};border:1px solid #1d1b17;flex:none"></div><div><div style="font:700 11px Archivo;letter-spacing:.12em">{{ fsL.btn }}</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">FOOTSWITCH · CC {{ fsL.cc }}</div></div></div>
+<div onPointerDown="{{ fsL.holdDown }}" onPointerUp="{{ fsL.holdUp }}" onPointerLeave="{{ fsL.holdUp }}" style="display:flex;flex-direction:column;justify-content:center;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;user-select:none;touch-action:none;background:{{ fsL.holdBg }};color:{{ fsL.holdColor }}"><div style="font:700 11px Archivo;letter-spacing:.12em">HOLD · {{ fsL.holdName }}</div><div style="font:500 10px 'IBM Plex Mono';opacity:.75">press &amp; hold · CC {{ fsL.holdCc }}</div></div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60">ROUTING</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#f3efe6;padding:4px;border-radius:7px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="text-align:center;padding:8px 0;border-radius:5px;font:600 13px 'IBM Plex Mono';background:{{ r.bgP }};color:{{ r.colorP }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:400 12px/1.4 Archivo;color:#4a463f;text-align:center">{{ routeDesc }}</div>
+</div>
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px 12px;display:flex;justify-content:space-around;flex:1;align-items:center">
+<sc-for list="{{ knobsC }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:84px;height:84px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:18px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="grid-column:span 2;font:600 9px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">HIDDEN · MASTER</div>
+<sc-for list="{{ knobsC4 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+<div style="grid-column:span 2;display:flex;flex-direction:column;gap:6px">
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">SPREAD · CC 32</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#f3efe6;padding:3px;border-radius:6px">
+<sc-for list="{{ spreadOpts }}" as="o" hint-placeholder-count="3">
+<div onClick="{{ o.pick }}" style="text-align:center;padding:6px 0;border-radius:4px;font:600 11px 'IBM Plex Mono';background:{{ o.bg }};color:{{ o.color }};cursor:pointer;white-space:nowrap">{{ o.n }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60">TEMPO</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">{{ tempo.note }}</div></div>
+<div style="display:flex;gap:10px;align-items:stretch">
+<div onClick="{{ tempo.tap }}" style="width:76px;height:76px;flex:none;border-radius:50%;border:1.5px solid #1d1b17;background:{{ tempo.flash }};display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none"><div style="font:800 13px Archivo;letter-spacing:.12em">TAP</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CC 93</div></div>
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0">
+<div style="font:700 26px/1 Archivo;font-stretch:85%">{{ tempo.bpm }}<span style="font:500 11px 'IBM Plex Mono';color:#6f6a60"> BPM</span></div>
+<div onClick="{{ tempo.cycleL }}" style="font:500 11px 'IBM Plex Mono';padding:4px 6px;border:1px solid #bfb6a3;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">L · {{ tempo.subL }}</div>
+<div onClick="{{ tempo.cycleR }}" style="font:500 11px 'IBM Plex Mono';padding:4px 6px;border:1px solid #bfb6a3;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">R · {{ tempo.subR }}</div>
+</div>
+</div>
+<div onClick="{{ tempo.toggleRamp }}" style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:6px;background:{{ tempo.rampBg }};color:{{ tempo.rampColor }};cursor:pointer"><div style="font:700 10px Archivo;letter-spacing:.12em">RAMPING · CC 52</div><div style="font:600 11px 'IBM Plex Mono'">{{ tempo.ramp }}</div></div>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:#1d1b17">RIGHT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ fsR.state }}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoR.side }} · {{ infoR.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoR.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsR }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsR2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div onClick="{{ fsR.toggle }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;background:#f3efe6"><div style="width:12px;height:12px;border-radius:50%;background:{{ fsR.led }};border:1px solid #1d1b17;flex:none"></div><div><div style="font:700 11px Archivo;letter-spacing:.12em">{{ fsR.btn }}</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">FOOTSWITCH · CC {{ fsR.cc }}</div></div></div>
+<div onPointerDown="{{ fsR.holdDown }}" onPointerUp="{{ fsR.holdUp }}" onPointerLeave="{{ fsR.holdUp }}" style="display:flex;flex-direction:column;justify-content:center;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;user-select:none;touch-action:none;background:{{ fsR.holdBg }};color:{{ fsR.holdColor }}"><div style="font:700 11px Archivo;letter-spacing:.12em">HOLD · {{ fsR.holdName }}</div><div style="font:500 10px 'IBM Plex Mono';opacity:.75">press &amp; hold · CC {{ fsR.holdCc }}</div></div>
+</div>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:14px 18px;display:flex;gap:20px;align-items:flex-start;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">RAMP / EXPRESSION TARGETS · CC 61–68</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{ rampDips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" title="{{ d.help }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:48px">
+<div style="width:16px;height:30px;border-radius:3px;background:#ece7db;border:1px solid #bfb6a3;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbP }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{ d.colorP }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="width:1px;align-self:stretch;background:#1d1b17"></div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">CUSTOMIZE · CC 71–78</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" title="{{ d.help }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:48px">
+<div style="width:16px;height:30px;border-radius:3px;background:#ece7db;border:1px solid #bfb6a3;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbP }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{ d.colorP }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+<p class="dv-next">Try next: "make the drawer a bottom sheet instead" · "pin the monitor open while the params tab is closed" · "add the Library list as a fourth tab"</p>
+</section>
+<section class="dv-turn" id="t3">
+<div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">Full parity console — every control from the MIDI map on one screen</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="3a">
+<div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>Complete console — <a class="dv-oid" href="#2b">2b</a> plus sync status, footswitches + Hold, Wet Volume, Ramp Speed, Spread, tap tempo with subdivisions, and both dip banks</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:Archivo">
+<div style="height:52px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid #1d1b17">
+<div style="font:800 15px Archivo;font-stretch:75%;letter-spacing:.06em">L+F<span style="color:#6f6a60;font-weight:500"> / EDITOR</span></div>
+<div onClick="{{ sync.cycle }}" title="{{ sync.desc }}" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid {{ sync.border }};border-radius:20px;cursor:pointer;white-space:nowrap"><div style="width:8px;height:8px;border-radius:50%;background:{{ sync.dot }}"></div><div style="font:600 11px Archivo;letter-spacing:.06em">{{ sync.label }}</div></div>
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;white-space:nowrap">MIDIbox · CH 02</div>
+<div style="flex:1"></div>
+<div style="font:600 13px Archivo">{{ cur.slotLabel }} · {{ cur.name }}</div>
+<div style="font:500 11px 'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:6px">
+<div onClick="{{ sendAll }}" style="padding:8px 12px;border:1px solid #1d1b17;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SEND ALL</div>
+<div onClick="{{ toggleCmp }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;display:flex;gap:6px">COMPARE <span style="font-family:'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cmp }}</span></div>
+<div onClick="{{ randomize }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer">RANDOMIZE</div>
+<div onClick="{{ save }}" style="padding:8px 14px;background:#1d1b17;color:#f3efe6;border-radius:6px;font:700 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SAVE TO {{ cur.slotLabel }}</div>
+</div>
+</div>
+<div style="display:flex">
+<div style="width:220px;box-sizing:border-box;flex:none;border-right:1px solid #1d1b17;padding:18px 14px;display:flex;flex-direction:column;gap:14px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60">TOGGLE SLOTS</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<sc-for list="{{ presetsOnboard }}" as="p" hint-placeholder-count="4">
+<div onClick="{{ p.pick }}" style="height:58px;border-radius:6px;border:1px solid {{ p.borderP }};background:{{ p.bgP }};padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
+<div style="font:600 9px 'IBM Plex Mono';color:#6f6a60">{{ p.tn }}</div>
+<div style="font:600 12px/1.15 Archivo">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60;margin-top:6px">SLOTS 5–122 · PC</div>
+<div style="display:flex;flex-direction:column;gap:1px">
+<sc-for list="{{ presetsMidiShort }}" as="p" hint-placeholder-count="12">
+<div onClick="{{ p.pick }}" style="display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:5px;background:{{ p.bgP }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;width:24px">{{ p.n }}</div>
+<div style="font:500 13px Archivo;color:{{ p.colorP }}">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex:1;min-width:0;padding:18px;display:flex;flex-direction:column;gap:16px">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 250px minmax(0,1fr);gap:16px">
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:oklch(0.66 0.16 58)">LEFT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ fsL.state }}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoL.side }} · {{ infoL.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoL.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsL }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsL2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div onClick="{{ fsL.toggle }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;background:#f3efe6"><div style="width:12px;height:12px;border-radius:50%;background:{{ fsL.led }};border:1px solid #1d1b17;flex:none"></div><div><div style="font:700 11px Archivo;letter-spacing:.12em">{{ fsL.btn }}</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">FOOTSWITCH · CC {{ fsL.cc }}</div></div></div>
+<div onPointerDown="{{ fsL.holdDown }}" onPointerUp="{{ fsL.holdUp }}" onPointerLeave="{{ fsL.holdUp }}" style="display:flex;flex-direction:column;justify-content:center;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;user-select:none;touch-action:none;background:{{ fsL.holdBg }};color:{{ fsL.holdColor }}"><div style="font:700 11px Archivo;letter-spacing:.12em">HOLD · {{ fsL.holdName }}</div><div style="font:500 10px 'IBM Plex Mono';opacity:.75">press &amp; hold · CC {{ fsL.holdCc }}</div></div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60">ROUTING</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#f3efe6;padding:4px;border-radius:7px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="text-align:center;padding:8px 0;border-radius:5px;font:600 13px 'IBM Plex Mono';background:{{ r.bgP }};color:{{ r.colorP }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:400 12px/1.4 Archivo;color:#4a463f;text-align:center">{{ routeDesc }}</div>
+</div>
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px 12px;display:flex;justify-content:space-around;flex:1;align-items:center">
+<sc-for list="{{ knobsC }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:84px;height:84px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:18px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="grid-column:span 2;font:600 9px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">HIDDEN · MASTER</div>
+<sc-for list="{{ knobsC4 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+<div style="grid-column:span 2;display:flex;flex-direction:column;gap:6px">
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">SPREAD · CC 32</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#f3efe6;padding:3px;border-radius:6px">
+<sc-for list="{{ spreadOpts }}" as="o" hint-placeholder-count="3">
+<div onClick="{{ o.pick }}" style="text-align:center;padding:6px 0;border-radius:4px;font:600 11px 'IBM Plex Mono';background:{{ o.bg }};color:{{ o.color }};cursor:pointer;white-space:nowrap">{{ o.n }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60">TEMPO</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">{{ tempo.note }}</div></div>
+<div style="display:flex;gap:10px;align-items:stretch">
+<div onClick="{{ tempo.tap }}" style="width:76px;height:76px;flex:none;border-radius:50%;border:1.5px solid #1d1b17;background:{{ tempo.flash }};display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none"><div style="font:800 13px Archivo;letter-spacing:.12em">TAP</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CC 93</div></div>
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0">
+<div style="font:700 26px/1 Archivo;font-stretch:85%">{{ tempo.bpm }}<span style="font:500 11px 'IBM Plex Mono';color:#6f6a60"> BPM</span></div>
+<div onClick="{{ tempo.cycleL }}" style="font:500 11px 'IBM Plex Mono';padding:4px 6px;border:1px solid #bfb6a3;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">L · {{ tempo.subL }}</div>
+<div onClick="{{ tempo.cycleR }}" style="font:500 11px 'IBM Plex Mono';padding:4px 6px;border:1px solid #bfb6a3;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">R · {{ tempo.subR }}</div>
+</div>
+</div>
+<div onClick="{{ tempo.toggleRamp }}" style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:6px;background:{{ tempo.rampBg }};color:{{ tempo.rampColor }};cursor:pointer"><div style="font:700 10px Archivo;letter-spacing:.12em">RAMPING · CC 52</div><div style="font:600 11px 'IBM Plex Mono'">{{ tempo.ramp }}</div></div>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:#1d1b17">RIGHT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ fsR.state }}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoR.side }} · {{ infoR.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoR.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsR }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsR2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div onClick="{{ fsR.toggle }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;background:#f3efe6"><div style="width:12px;height:12px;border-radius:50%;background:{{ fsR.led }};border:1px solid #1d1b17;flex:none"></div><div><div style="font:700 11px Archivo;letter-spacing:.12em">{{ fsR.btn }}</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">FOOTSWITCH · CC {{ fsR.cc }}</div></div></div>
+<div onPointerDown="{{ fsR.holdDown }}" onPointerUp="{{ fsR.holdUp }}" onPointerLeave="{{ fsR.holdUp }}" style="display:flex;flex-direction:column;justify-content:center;padding:10px 12px;border:1px solid #1d1b17;border-radius:8px;cursor:pointer;user-select:none;touch-action:none;background:{{ fsR.holdBg }};color:{{ fsR.holdColor }}"><div style="font:700 11px Archivo;letter-spacing:.12em">HOLD · {{ fsR.holdName }}</div><div style="font:500 10px 'IBM Plex Mono';opacity:.75">press &amp; hold · CC {{ fsR.holdCc }}</div></div>
+</div>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:14px 18px;display:flex;gap:20px;align-items:flex-start;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">RAMP / EXPRESSION TARGETS · CC 61–68</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{ rampDips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" title="{{ d.help }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:48px">
+<div style="width:16px;height:30px;border-radius:3px;background:#ece7db;border:1px solid #bfb6a3;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbP }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{ d.colorP }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="width:1px;align-self:stretch;background:#1d1b17"></div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">CUSTOMIZE · CC 71–78</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" title="{{ d.help }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:48px">
+<div style="width:16px;height:30px;border-radius:3px;background:#ece7db;border:1px solid #bfb6a3;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbP }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{ d.colorP }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+<p class="dv-next">Try next: "move Tempo into the top bar" · "add the Slot grid + Library from <a class="dv-oid" href="#2c">2c</a> as a side drawer" · "Effect help on hover"</p>
+</section>
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Field-guide direction — warm paper, ink, one amber accent, Archivo + Plex Mono (riffs on <a class="dv-oid" href="#1b">1b</a>, <a class="dv-oid" href="#1a">1a</a>, <a class="dv-oid" href="#1c">1c</a>)</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="2a">
+<div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Field-guide flow — 1b reset in sans + mono with one amber accent; the chain rearranges with routing</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:Archivo">
+<div style="display:flex">
+<div style="flex:1;padding:30px 36px;display:flex;flex-direction:column;gap:26px;min-width:0">
+<div style="display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid #1d1b17;padding-bottom:16px">
+<div style="font:400 13px 'IBM Plex Mono';color:#6f6a60;padding-bottom:8px">No. {{ cur.slotLabel }}</div>
+<div style="font:800 46px/1 Archivo;font-stretch:80%">{{ cur.name }}</div>
+<div style="font:italic 400 22px/1 'Instrument Serif';color:oklch(0.66 0.16 58);padding-bottom:6px">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:8px;padding-bottom:4px">
+<div onClick="{{ toggleCmp }}" style="padding:8px 14px;border:1px solid #1d1b17;border-radius:20px;font:500 12px Archivo;cursor:pointer;white-space:nowrap">Compare · {{ cmp }}</div>
+<div onClick="{{ randomize }}" style="padding:8px 14px;border:1px solid #1d1b17;border-radius:20px;font:500 12px Archivo;cursor:pointer;white-space:nowrap">Shuffle</div>
+<div onClick="{{ save }}" style="padding:8px 16px;background:#1d1b17;color:#f3efe6;border-radius:20px;font:600 12px Archivo;cursor:pointer;white-space:nowrap">Store</div>
+</div>
+</div>
+
+<div style="display:flex;align-items:center;gap:14px;min-height:470px">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:14px;height:14px;border-radius:50%;border:2px solid #1d1b17"></div><div style="font:500 10px 'IBM Plex Mono'">IN</div></div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="display:flex;flex-direction:{{ flow.dir }};align-items:center;gap:14px">
+
+<div style="order:{{ flow.orderL }};width:300px;background:#fbf8f1;border:1.5px solid #1d1b17;border-radius:4px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:4px 4px 0 oklch(0.66 0.16 58)">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase">Left</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CH L</div></div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;text-align:center;padding:6px 0;font:600 12px Archivo;border-bottom:2px solid {{ m.lineLight }};color:{{ m.colorLight }};cursor:pointer">{{ m.n }}</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font:500 10px 'IBM Plex Mono';color:#6f6a60"><span>A · {{ curModeL.a }}</span><span>{{ curModeL.b }} · B</span></div>
+<div onPointerDown="{{ k.mL.down }}" onDoubleClick="{{ k.mL.reset }}" style="height:26px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:12px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:50%;top:5px;width:1px;height:16px;background:#1d1b17"></div><div style="position:absolute;top:4px;left:{{ k.mL.pct }};width:18px;height:18px;margin-left:-9px;border-radius:50%;background:oklch(0.66 0.16 58);border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:700 18px/1.2 Archivo">{{ infoL.name }} <span style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ infoL.amt }}</span></div>
+</div>
+<sc-for list="{{ slidersL }}" as="s" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="order:1;font:400 22px 'IBM Plex Mono'">{{ flow.conn }}</div>
+
+<div style="order:{{ flow.orderR }};width:300px;background:#fbf8f1;border:1.5px solid #1d1b17;border-radius:4px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:4px 4px 0 #1d1b17">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase">Right</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CH R</div></div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;text-align:center;padding:6px 0;font:600 12px Archivo;border-bottom:2px solid {{ m.lineLight }};color:{{ m.colorLight }};cursor:pointer">{{ m.n }}</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font:500 10px 'IBM Plex Mono';color:#6f6a60"><span>A · {{ curModeR.a }}</span><span>{{ curModeR.b }} · B</span></div>
+<div onPointerDown="{{ k.mR.down }}" onDoubleClick="{{ k.mR.reset }}" style="height:26px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:12px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:50%;top:5px;width:1px;height:16px;background:#1d1b17"></div><div style="position:absolute;top:4px;left:{{ k.mR.pct }};width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#1d1b17;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:700 18px/1.2 Archivo">{{ infoR.name }} <span style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ infoR.amt }}</span></div>
+</div>
+<sc-for list="{{ slidersR }}" as="s" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="width:86px;height:86px;border-radius:50%;border:1.5px solid #1d1b17;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#fbf8f1;flex:none"><div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase">Glue</div><div style="font:500 11px 'IBM Plex Mono'">{{ k.glue.val }}</div></div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:14px;height:14px;border-radius:50%;background:#1d1b17"></div><div style="font:500 10px 'IBM Plex Mono'">OUT</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:12px 28px;align-items:center;border-top:1px solid #1d1b17;padding-top:18px">
+<div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase;grid-row:span 2">Master</div>
+<sc-for list="{{ slidersM }}" as="s" hint-placeholder-count="4">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase;margin-right:8px">Options</div>
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="padding:6px 12px;border:1px solid #1d1b17;border-radius:20px;font:500 11px 'IBM Plex Mono';background:{{ d.bgLight }};color:{{ d.colorLight }};cursor:pointer">{{ d.n }}</div>
+</sc-for>
+</div>
+</div>
+
+<div style="width:270px;flex:none;border-left:1px solid #1d1b17;background:#ece7db;padding:30px 0;display:flex;flex-direction:column">
+<div style="font:700 12px Archivo;letter-spacing:.16em;text-transform:uppercase;padding:0 22px 14px">Presets</div>
+<sc-for list="{{ presetsNotebook }}" as="p" hint-placeholder-count="14">
+<div onClick="{{ p.pick }}" style="display:grid;grid-template-columns:34px 1fr;gap:4px 8px;padding:9px 22px;border-top:1px solid #d4ccbb;background:{{ p.bgLight }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;padding-top:3px">{{ p.n }}</div>
+<div style="font:600 14px/1.25 Archivo">{{ p.name }}</div>
+<div></div>
+<div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">{{ p.combo }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="2b">
+<div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Field-guide console — 1a's layout printed on paper: ink rules, amber for Left + active state</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:Archivo">
+<div style="height:52px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid #1d1b17">
+<div style="font:800 15px Archivo;font-stretch:75%;letter-spacing:.06em">L+F<span style="color:#6f6a60;font-weight:500"> / EDITOR</span></div>
+<div style="display:flex;align-items:center;gap:8px;font:500 11px 'IBM Plex Mono';color:#6f6a60"><div style="width:7px;height:7px;border-radius:50%;background:oklch(0.66 0.16 58);box-shadow:0 0 8px oklch(0.66 0.16 58)"></div>MIDIbox · CH 02 · clock ext</div>
+<div style="flex:1"></div>
+<div style="font:600 13px Archivo">{{ cur.slotLabel }} · {{ cur.name }}</div>
+<div style="font:500 11px 'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:6px">
+<div onClick="{{ toggleCmp }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;display:flex;gap:6px">COMPARE <span style="font-family:'IBM Plex Mono';color:oklch(0.66 0.16 58)">{{ cmp }}</span></div>
+<div onClick="{{ randomize }}" style="padding:8px 12px;border:1px solid #bfb6a3;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer">RANDOMIZE</div>
+<div onClick="{{ save }}" style="padding:8px 14px;background:#1d1b17;color:#f3efe6;border-radius:6px;font:700 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SAVE TO {{ cur.slotLabel }}</div>
+</div>
+</div>
+<div style="display:flex">
+<div style="width:220px;box-sizing:border-box;flex:none;border-right:1px solid #1d1b17;padding:18px 14px;display:flex;flex-direction:column;gap:14px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60">TOGGLE SLOTS</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<sc-for list="{{ presetsOnboard }}" as="p" hint-placeholder-count="4">
+<div onClick="{{ p.pick }}" style="height:58px;border-radius:6px;border:1px solid {{ p.borderP }};background:{{ p.bgP }};padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
+<div style="font:600 9px 'IBM Plex Mono';color:#6f6a60">{{ p.tn }}</div>
+<div style="font:600 12px/1.15 Archivo">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#6f6a60;margin-top:6px">SLOTS 5–122 · PC</div>
+<div style="display:flex;flex-direction:column;gap:1px">
+<sc-for list="{{ presetsMidiShort }}" as="p" hint-placeholder-count="12">
+<div onClick="{{ p.pick }}" style="display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:5px;background:{{ p.bgP }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;width:24px">{{ p.n }}</div>
+<div style="font:500 13px Archivo;color:{{ p.colorP }}">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex:1;min-width:0;padding:18px;display:flex;flex-direction:column;gap:16px">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 250px minmax(0,1fr);gap:16px">
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:oklch(0.66 0.16 58)">LEFT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">ENGINE ON</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoL.side }} · {{ infoL.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoL.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsL }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsL2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60">ROUTING</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#f3efe6;padding:4px;border-radius:7px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="text-align:center;padding:8px 0;border-radius:5px;font:600 13px 'IBM Plex Mono';background:{{ r.bgP }};color:{{ r.colorP }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:400 12px/1.4 Archivo;color:#4a463f;text-align:center">{{ routeDesc }}</div>
+</div>
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px 12px;display:flex;justify-content:space-around;flex:1;align-items:center">
+<sc-for list="{{ knobsC }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:84px;height:84px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:18px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:12px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<sc-for list="{{ knobsC2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:#1d1b17">RIGHT</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">ENGINE ON</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderP }};background:{{ m.bgP }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#6f6a60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">MODIFY {{ infoR.side }} · {{ infoR.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoR.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsR }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcP }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#fffdf8,#e6dfd0 75%);box-shadow:0 6px 12px rgba(60,40,10,.18),inset 0 1px 0 rgba(255,255,255,.9);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#1d1b17"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#ece7db;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsR2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcP }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#fbf8f1;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#1d1b17"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="background:#fbf8f1;border:1px solid #1d1b17;border-radius:10px;padding:14px 18px;display:flex;gap:20px;align-items:center">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#6f6a60;width:70px">DIPS</div>
+<div style="display:flex;gap:16px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:46px">
+<div style="width:16px;height:30px;border-radius:3px;background:#ece7db;border:1px solid #bfb6a3;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbP }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.06em;color:{{ d.colorP }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+<div style="width:1px;align-self:stretch;background:#1d1b17"></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#6f6a60">RAMP / EXP TARGETS · CC 61–65</div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modRows }}" as="r" hint-placeholder-count="6">
+<div onClick="{{ r.tRamp }}" style="padding:6px 7px;border-radius:5px;font:600 10px 'IBM Plex Mono';white-space:nowrap;border:1px solid #bfb6a3;background:{{ r.rampP }};color:{{ r.rampPC }};cursor:pointer">{{ r.short }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="2c">
+<div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Field-guide matrix — 1c's data-dense table and MIDI monitor in warm paper and ink</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:'IBM Plex Mono'">
+<div style="height:44px;display:flex;align-items:center;gap:24px;padding:0 20px;background:#1d1b17;color:#f3efe6;font:500 11px 'IBM Plex Mono'">
+<div style="font:700 12px 'IBM Plex Mono';letter-spacing:.1em">LOST+FOUND//CTRL</div>
+<div style="color:#b5ad9c">OUT MIDIbox</div><div style="color:#b5ad9c">CH 02</div><div style="color:#b5ad9c">IN off</div><div style="color:#b5ad9c">CLK ext 112.0</div>
+<div style="flex:1"></div>
+<div onClick="{{ sendAll }}" style="padding:5px 10px;border:1px solid #4a463f;cursor:pointer">SEND ALL</div>
+<div onClick="{{ randomize }}" style="padding:5px 10px;border:1px solid #4a463f;cursor:pointer">MUTATE</div>
+<div onClick="{{ save }}" style="padding:5px 10px;background:#f3efe6;color:#1d1b17;cursor:pointer">STORE → PC {{ cur.slotLabel }}</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px">
+<div style="padding:16px 20px;border-right:1px solid #d4ccbb">
+<div style="display:grid;grid-template-columns:92px 64px 44px 1fr 40px 48px 48px 48px;gap:0 12px;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em;padding:0 0 8px;border-bottom:1px solid #1d1b17">
+<div>PARAM</div><div>LAYER</div><div>CC</div><div>VALUE</div><div style="text-align:right">VAL</div><div style="text-align:center;grid-column:span 3">RAMP/EXP DIP</div>
+</div>
+<sc-for list="{{ params }}" as="r" hint-placeholder-count="12">
+<div style="display:grid;grid-template-columns:92px 64px 44px 1fr 40px 48px 48px 48px;gap:0 12px;align-items:center;height:34px;border-bottom:1px solid #e2dbcc;font:500 12px 'IBM Plex Mono'">
+<div style="font-weight:600;display:flex;align-items:center;gap:7px"><div style="width:6px;height:6px;background:{{ r.accP }}"></div>{{ r.label }}</div>
+<div style="color:#6f6a60">{{ r.layer }}</div>
+<div style="color:#6f6a60">{{ r.cc }}</div>
+<div onPointerDown="{{ r.down }}" onDoubleClick="{{ r.reset }}" style="height:14px;background:#e6dfd0;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;top:0;bottom:0;width:{{ r.pct }};background:{{ r.accP }}"></div><div style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:{{ r.mid }}"></div></div>
+<div style="text-align:right;font-weight:600">{{ r.val }}</div>
+<sc-if value="{{ r.mod }}" hint-placeholder-val="{{ true }}">
+<div onClick="{{ r.tRamp }}" style="justify-self:center;width:14px;height:14px;border:1.5px solid #1d1b17;background:{{ r.rampL }};cursor:pointer"></div>
+<div style="grid-column:span 2;color:#6f6a60;font-size:10px">{{ r.dipCc }}</div>
+</sc-if>
+<sc-if value="{{ r.noMod }}" hint-placeholder-val="{{ false }}">
+<div style="grid-column:span 3;text-align:center;color:#b5ad9c">·</div>
+</sc-if>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em">L MODE TOGGLE · CC 21</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ m.bgLabP }};color:{{ m.colorLabP }};cursor:pointer">{{ m.n3 }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ infoL.id }} {{ infoL.name }}</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em">ROUTING · CC 22</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ r.bgLabP }};color:{{ r.colorLabP }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ routeShort }}</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em">R MODE TOGGLE · CC 23</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ m.bgLabP }};color:{{ m.colorLabP }};cursor:pointer">{{ m.n3 }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ infoR.id }} {{ infoR.name }}</div>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:16px 20px;border-bottom:1px solid #d4ccbb;display:flex;flex-direction:column;gap:8px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em">CUSTOMIZE DIPS · CC 71–78</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="padding:7px 6px;font:600 10px 'IBM Plex Mono';border:1px solid #1d1b17;background:{{ d.bgLabP }};color:{{ d.colorLabP }};cursor:pointer;display:flex;justify-content:space-between"><span>{{ d.n }}</span><span>{{ d.state }}</span></div>
+</sc-for>
+</div>
+</div>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:8px;flex:1">
+<div style="display:flex;justify-content:space-between;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em"><span>MIDI MONITOR · OUT</span><span onClick="{{ clearLog }}" style="cursor:pointer;text-decoration:underline">CLEAR</span></div>
+<sc-if value="{{ logEmpty }}" hint-placeholder-val="{{ true }}">
+<div style="font:500 12px/1.5 'IBM Plex Mono';color:#6f6a60;padding:20px 0">Move a control to see outgoing messages.</div>
+</sc-if>
+<sc-for list="{{ log }}" as="l" hint-placeholder-count="0">
+<div style="display:grid;grid-template-columns:62px 34px 42px 40px 1fr;font:500 11px/22px 'IBM Plex Mono';border-bottom:1px dotted #d4ccbb">
+<div style="color:#6f6a60">{{ l.t }}</div><div>{{ l.type }}</div><div>{{ l.num }}</div><div style="font-weight:600">{{ l.v }}</div><div style="color:#6f6a60">{{ l.label }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="border-top:1px solid #1d1b17;padding:14px 20px 18px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;gap:20px;font:600 10px 'IBM Plex Mono';color:#6f6a60;letter-spacing:.08em"><span>SLOT MAP · PC 1–122</span><span style="color:#1d1b17">{{ cur.slotLabel }} {{ cur.name }}</span><span>■ toggle slots 1–4</span></div>
+<div style="display:grid;grid-template-columns:repeat(42,1fr);gap:2px">
+<sc-for list="{{ presetsAll }}" as="p" hint-placeholder-count="126">
+<div onClick="{{ p.pick }}" title="{{ p.name }}" style="height:22px;background:{{ p.bgLabP }};color:{{ p.colorLabP }};font:500 9px/22px 'IBM Plex Mono';text-align:center;cursor:pointer;outline:{{ p.outlineP }}">{{ p.n }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+<p class="dv-next">Try next: "add numbered manual-style callouts to <a class="dv-oid" href="#2a">2a</a>" · "<a class="dv-oid" href="#2b">2b</a> with the <a class="dv-oid" href="#2c">2c</a> monitor as a drawer" · "ramp / modulation editor in this style"</p>
+</section>
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Three directions: hardware console · signal-flow notebook · lab matrix</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a">
+<div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Console — dark panel, knobs mirror the pedal's two-channel logic, presets in a rail, dips along the bottom</div>
+<div class="dv-card" style="width:1280px;background:#151514;color:#ece8e1;font-family:Archivo">
+<div style="height:52px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid #2a2825">
+<div style="font:800 15px Archivo;font-stretch:75%;letter-spacing:.06em">L+F<span style="color:#8f8a82;font-weight:500"> / EDITOR</span></div>
+<div style="display:flex;align-items:center;gap:8px;font:500 11px 'IBM Plex Mono';color:#8f8a82"><div style="width:7px;height:7px;border-radius:50%;background:oklch(0.78 0.15 145);box-shadow:0 0 8px oklch(0.78 0.15 145)"></div>MIDIbox · CH 02 · clock ext</div>
+<div style="flex:1"></div>
+<div style="font:600 13px Archivo">{{ cur.slotLabel }} · {{ cur.name }}</div>
+<div style="font:500 11px 'IBM Plex Mono';color:oklch(0.78 0.15 65)">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:6px">
+<div onClick="{{ toggleCmp }}" style="padding:8px 12px;border:1px solid #34322e;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer;display:flex;gap:6px">COMPARE <span style="font-family:'IBM Plex Mono';color:oklch(0.78 0.15 65)">{{ cmp }}</span></div>
+<div onClick="{{ randomize }}" style="padding:8px 12px;border:1px solid #34322e;border-radius:6px;font:600 11px Archivo;letter-spacing:.08em;cursor:pointer">RANDOMIZE</div>
+<div onClick="{{ save }}" style="padding:8px 14px;background:#ece8e1;color:#151514;border-radius:6px;font:700 11px Archivo;letter-spacing:.08em;cursor:pointer;white-space:nowrap">SAVE TO {{ cur.slotLabel }}</div>
+</div>
+</div>
+<div style="display:flex">
+<div style="width:220px;box-sizing:border-box;flex:none;border-right:1px solid #2a2825;padding:18px 14px;display:flex;flex-direction:column;gap:14px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#8f8a82">TOGGLE SLOTS</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<sc-for list="{{ presetsOnboard }}" as="p" hint-placeholder-count="4">
+<div onClick="{{ p.pick }}" style="height:58px;border-radius:6px;border:1px solid {{ p.border }};background:{{ p.bgDark }};padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
+<div style="font:600 9px 'IBM Plex Mono';color:#8f8a82">{{ p.tn }}</div>
+<div style="font:600 12px/1.15 Archivo">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.14em;color:#8f8a82;margin-top:6px">SLOTS 5–122 · PC</div>
+<div style="display:flex;flex-direction:column;gap:1px">
+<sc-for list="{{ presetsMidiShort }}" as="p" hint-placeholder-count="12">
+<div onClick="{{ p.pick }}" style="display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:5px;background:{{ p.bgDark }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#8f8a82;width:24px">{{ p.n }}</div>
+<div style="font:500 13px Archivo;color:{{ p.colorDark }}">{{ p.name }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex:1;min-width:0;padding:18px;display:flex;flex-direction:column;gap:16px">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 250px minmax(0,1fr);gap:16px">
+
+<div style="background:#1d1c1a;border:1px solid #2a2825;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:oklch(0.78 0.15 65)">LEFT</div><div style="font:500 11px 'IBM Plex Mono';color:#8f8a82">ENGINE ON</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderDark }};background:{{ m.bgDark }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#8f8a82;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #2a2825;border-bottom:1px solid #2a2825">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#8f8a82">MODIFY {{ infoL.side }} · {{ infoL.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoL.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsL }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcA }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#3c3a36,#191816 72%);box-shadow:0 6px 12px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#ece8e1"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#171615;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#8f8a82;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsL2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcA }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#26241f;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#ece8e1"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div style="background:#1d1c1a;border:1px solid #2a2825;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#8f8a82">ROUTING</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#151514;padding:4px;border-radius:7px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="text-align:center;padding:8px 0;border-radius:5px;font:600 13px 'IBM Plex Mono';background:{{ r.bgDark }};color:{{ r.colorDark }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:400 12px/1.4 Archivo;color:#b9b3aa;text-align:center">{{ routeDesc }}</div>
+</div>
+<div style="background:#1d1c1a;border:1px solid #2a2825;border-radius:10px;padding:18px 12px;display:flex;justify-content:space-around;flex:1;align-items:center">
+<sc-for list="{{ knobsC }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:84px;height:84px;border-radius:50%;background:{{ it.arcA }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#3c3a36,#191816 72%);box-shadow:0 6px 12px rgba(0,0,0,.5);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:18px;margin-left:-1.5px;border-radius:2px;background:#ece8e1"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:12px;background:#171615;border-radius:8px;padding:10px 12px">
+<sc-for list="{{ knobsC2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcA }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#26241f;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#ece8e1"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="background:#1d1c1a;border:1px solid #2a2825;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font:700 12px Archivo;letter-spacing:.16em;color:oklch(0.78 0.15 195)">RIGHT</div><div style="font:500 11px 'IBM Plex Mono';color:#8f8a82">ENGINE ON</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;border:1px solid {{ m.borderDark }};background:{{ m.bgDark }};cursor:pointer">
+<div style="font:700 14px Archivo">{{ m.n }}</div>
+<div style="font:400 11px 'IBM Plex Mono';color:#8f8a82;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:10px">{{ m.a }} · {{ m.b }}</div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 0;border-top:1px solid #2a2825;border-bottom:1px solid #2a2825">
+<div style="font:500 10px 'IBM Plex Mono';letter-spacing:.12em;color:#8f8a82">MODIFY {{ infoR.side }} · {{ infoR.amt }}</div>
+<div style="font:700 26px/1.15 Archivo;font-stretch:85%;margin-top:4px">{{ infoR.name }}</div>
+</div>
+<div style="display:flex;justify-content:space-around">
+<sc-for list="{{ knobsR }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:92px;height:92px;border-radius:50%;background:{{ it.arcA }};padding:5px;box-sizing:border-box;cursor:ns-resize;touch-action:none"><div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 30%,#3c3a36,#191816 72%);box-shadow:0 6px 12px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:7px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:#ece8e1"></div></div></div>
+<div style="font:700 11px Archivo;letter-spacing:.14em">{{ it.short }}</div>
+<div style="font:500 12px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;background:#171615;border-radius:8px;padding:10px 12px">
+<div style="font:600 9px/1.3 'IBM Plex Mono';letter-spacing:.12em;color:#8f8a82;width:44px">HIDDEN</div>
+<sc-for list="{{ knobsR2 }}" as="it" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;flex:1">
+<div onPointerDown="{{ it.down }}" onDoubleClick="{{ it.reset }}" style="width:44px;height:44px;border-radius:50%;background:{{ it.arcA }};padding:3px;box-sizing:border-box;cursor:ns-resize;touch-action:none;flex:none"><div style="width:100%;height:100%;border-radius:50%;background:#26241f;position:relative;transform:{{ it.rot }}"><div style="position:absolute;left:50%;top:4px;width:2px;height:10px;margin-left:-1px;background:#ece8e1"></div></div></div>
+<div><div style="font:700 10px Archivo;letter-spacing:.12em">{{ it.short }}</div><div style="font:500 11px 'IBM Plex Mono';color:#8f8a82">{{ it.val }}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="background:#1d1c1a;border:1px solid #2a2825;border-radius:10px;padding:14px 18px;display:flex;gap:20px;align-items:center">
+<div style="font:700 11px Archivo;letter-spacing:.16em;color:#8f8a82;width:70px">DIPS</div>
+<div style="display:flex;gap:16px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;width:46px">
+<div style="width:16px;height:30px;border-radius:3px;background:#0f0f0e;border:1px solid #34322e;position:relative"><div style="position:absolute;left:2px;width:10px;height:12px;border-radius:2px;top:{{ d.top }};background:{{ d.thumbDark }}"></div></div>
+<div style="font:600 9px 'IBM Plex Mono';letter-spacing:.06em;color:{{ d.colorDark }};white-space:nowrap">{{ d.n }}</div>
+</div>
+</sc-for>
+</div>
+<div style="width:1px;align-self:stretch;background:#2a2825"></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font:600 10px 'IBM Plex Mono';letter-spacing:.12em;color:#8f8a82">RAMP / EXP TARGETS · CC 61–65</div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modRows }}" as="r" hint-placeholder-count="6">
+<div onClick="{{ r.tRamp }}" style="padding:6px 7px;border-radius:5px;font:600 10px 'IBM Plex Mono';white-space:nowrap;border:1px solid #34322e;background:{{ r.rampDark }};color:{{ r.rampDarkC }};cursor:pointer">{{ r.short }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="1b">
+<div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Signal-flow notebook — the routing toggle physically rearranges the chain; sliders show both A and B algorithm names</div>
+<div class="dv-card" style="width:1280px;background:#f3efe6;color:#1d1b17;font-family:Archivo">
+<div style="display:flex">
+<div style="flex:1;padding:30px 36px;display:flex;flex-direction:column;gap:26px;min-width:0">
+<div style="display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid #1d1b17;padding-bottom:16px">
+<div style="font:400 13px 'IBM Plex Mono';color:#6f6a60;padding-bottom:8px">No. {{ cur.slotLabel }}</div>
+<div style="font:400 52px/1 'Instrument Serif'">{{ cur.name }}</div>
+<div style="font:italic 400 22px/1 'Instrument Serif';color:oklch(0.6 0.15 45);padding-bottom:6px">{{ cur.dirty }}</div>
+<div style="flex:1"></div>
+<div style="display:flex;gap:8px;padding-bottom:4px">
+<div onClick="{{ toggleCmp }}" style="padding:8px 14px;border:1px solid #1d1b17;border-radius:20px;font:500 12px Archivo;cursor:pointer;white-space:nowrap">Compare · {{ cmp }}</div>
+<div onClick="{{ randomize }}" style="padding:8px 14px;border:1px solid #1d1b17;border-radius:20px;font:500 12px Archivo;cursor:pointer;white-space:nowrap">Shuffle</div>
+<div onClick="{{ save }}" style="padding:8px 16px;background:#1d1b17;color:#f3efe6;border-radius:20px;font:600 12px Archivo;cursor:pointer;white-space:nowrap">Store</div>
+</div>
+</div>
+
+<div style="display:flex;align-items:center;gap:14px;min-height:470px">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:14px;height:14px;border-radius:50%;border:2px solid #1d1b17"></div><div style="font:500 10px 'IBM Plex Mono'">IN</div></div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="display:flex;flex-direction:{{ flow.dir }};align-items:center;gap:14px">
+
+<div style="order:{{ flow.orderL }};width:300px;background:#fbf8f1;border:1.5px solid #1d1b17;border-radius:4px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:4px 4px 0 oklch(0.6 0.15 45)">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:italic 400 26px 'Instrument Serif'">Left</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CH L</div></div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;text-align:center;padding:6px 0;font:600 12px Archivo;border-bottom:2px solid {{ m.lineLight }};color:{{ m.colorLight }};cursor:pointer">{{ m.n }}</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font:500 10px 'IBM Plex Mono';color:#6f6a60"><span>A · {{ curModeL.a }}</span><span>{{ curModeL.b }} · B</span></div>
+<div onPointerDown="{{ k.mL.down }}" onDoubleClick="{{ k.mL.reset }}" style="height:26px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:12px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:50%;top:5px;width:1px;height:16px;background:#1d1b17"></div><div style="position:absolute;top:4px;left:{{ k.mL.pct }};width:18px;height:18px;margin-left:-9px;border-radius:50%;background:oklch(0.6 0.15 45);border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:400 22px/1.1 'Instrument Serif'">{{ infoL.name }} <span style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ infoL.amt }}</span></div>
+</div>
+<sc-for list="{{ slidersL }}" as="s" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="order:1;font:400 22px 'IBM Plex Mono'">{{ flow.conn }}</div>
+
+<div style="order:{{ flow.orderR }};width:300px;background:#fbf8f1;border:1.5px solid #1d1b17;border-radius:4px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:4px 4px 0 oklch(0.6 0.15 230)">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font:italic 400 26px 'Instrument Serif'">Right</div><div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">CH R</div></div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;text-align:center;padding:6px 0;font:600 12px Archivo;border-bottom:2px solid {{ m.lineLight }};color:{{ m.colorLight }};cursor:pointer">{{ m.n }}</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font:500 10px 'IBM Plex Mono';color:#6f6a60"><span>A · {{ curModeR.a }}</span><span>{{ curModeR.b }} · B</span></div>
+<div onPointerDown="{{ k.mR.down }}" onDoubleClick="{{ k.mR.reset }}" style="height:26px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:12px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:50%;top:5px;width:1px;height:16px;background:#1d1b17"></div><div style="position:absolute;top:4px;left:{{ k.mR.pct }};width:18px;height:18px;margin-left:-9px;border-radius:50%;background:oklch(0.6 0.15 230);border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:400 22px/1.1 'Instrument Serif'">{{ infoR.name }} <span style="font:500 11px 'IBM Plex Mono';color:#6f6a60">{{ infoR.amt }}</span></div>
+</div>
+<sc-for list="{{ slidersR }}" as="s" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="width:86px;height:86px;border-radius:50%;border:1.5px solid #1d1b17;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#fbf8f1;flex:none"><div style="font:italic 400 20px 'Instrument Serif'">Glue</div><div style="font:500 11px 'IBM Plex Mono'">{{ k.glue.val }}</div></div>
+<div style="font:400 20px 'IBM Plex Mono'">→</div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:14px;height:14px;border-radius:50%;background:#1d1b17"></div><div style="font:500 10px 'IBM Plex Mono'">OUT</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:12px 28px;align-items:center;border-top:1px solid #1d1b17;padding-top:18px">
+<div style="font:italic 400 22px 'Instrument Serif';grid-row:span 2">Master</div>
+<sc-for list="{{ slidersM }}" as="s" hint-placeholder-count="4">
+<div style="display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:10px">
+<div style="font:600 11px Archivo">{{ s.label }}</div>
+<div onPointerDown="{{ s.down }}" onDoubleClick="{{ s.reset }}" style="height:20px;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;right:0;top:9px;height:2px;background:#d4ccbb"></div><div style="position:absolute;left:0;top:9px;height:2px;width:{{ s.pct }};background:#1d1b17"></div><div style="position:absolute;top:3px;left:{{ s.pct }};width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fbf8f1;border:2px solid #1d1b17;box-sizing:border-box"></div></div>
+<div style="font:500 11px 'IBM Plex Mono';text-align:right">{{ s.val }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<div style="font:italic 400 18px 'Instrument Serif';margin-right:8px">Options</div>
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="padding:6px 12px;border:1px solid #1d1b17;border-radius:20px;font:500 11px 'IBM Plex Mono';background:{{ d.bgLight }};color:{{ d.colorLight }};cursor:pointer">{{ d.n }}</div>
+</sc-for>
+</div>
+</div>
+
+<div style="width:270px;flex:none;border-left:1px solid #1d1b17;background:#ece7db;padding:30px 0;display:flex;flex-direction:column">
+<div style="font:italic 400 24px 'Instrument Serif';padding:0 22px 14px">Presets</div>
+<sc-for list="{{ presetsNotebook }}" as="p" hint-placeholder-count="14">
+<div onClick="{{ p.pick }}" style="display:grid;grid-template-columns:34px 1fr;gap:4px 8px;padding:9px 22px;border-top:1px solid #d4ccbb;background:{{ p.bgLight }};cursor:pointer">
+<div style="font:500 11px 'IBM Plex Mono';color:#6f6a60;padding-top:3px">{{ p.n }}</div>
+<div style="font:400 19px/1.1 'Instrument Serif'">{{ p.name }}</div>
+<div></div>
+<div style="font:500 10px 'IBM Plex Mono';color:#6f6a60">{{ p.combo }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="1c">
+<div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Lab matrix — every parameter as a row with CC, value and ramp / exp / CV assignment; live MIDI monitor; 126-slot preset map</div>
+<div class="dv-card" style="width:1280px;background:#eceeef;color:#15181a;font-family:'IBM Plex Mono'">
+<div style="height:44px;display:flex;align-items:center;gap:24px;padding:0 20px;background:#15181a;color:#eceeef;font:500 11px 'IBM Plex Mono'">
+<div style="font:700 12px 'IBM Plex Mono';letter-spacing:.1em">LOST+FOUND//CTRL</div>
+<div style="color:#9aa3a8">OUT MIDIbox</div><div style="color:#9aa3a8">CH 02</div><div style="color:#9aa3a8">IN off</div><div style="color:#9aa3a8">CLK ext 112.0</div>
+<div style="flex:1"></div>
+<div onClick="{{ sendAll }}" style="padding:5px 10px;border:1px solid #3a4246;cursor:pointer">SEND ALL</div>
+<div onClick="{{ randomize }}" style="padding:5px 10px;border:1px solid #3a4246;cursor:pointer">MUTATE</div>
+<div onClick="{{ save }}" style="padding:5px 10px;background:#eceeef;color:#15181a;cursor:pointer">STORE → PC {{ cur.slotLabel }}</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px">
+<div style="padding:16px 20px;border-right:1px solid #c9ced1">
+<div style="display:grid;grid-template-columns:92px 64px 44px 1fr 40px 48px 48px 48px;gap:0 12px;font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em;padding:0 0 8px;border-bottom:1px solid #15181a">
+<div>PARAM</div><div>LAYER</div><div>CC</div><div>VALUE</div><div style="text-align:right">VAL</div><div style="text-align:center;grid-column:span 3">RAMP/EXP DIP</div>
+</div>
+<sc-for list="{{ params }}" as="r" hint-placeholder-count="12">
+<div style="display:grid;grid-template-columns:92px 64px 44px 1fr 40px 48px 48px 48px;gap:0 12px;align-items:center;height:34px;border-bottom:1px solid #d6dadc;font:500 12px 'IBM Plex Mono'">
+<div style="font-weight:600;display:flex;align-items:center;gap:7px"><div style="width:6px;height:6px;background:{{ r.accL }}"></div>{{ r.label }}</div>
+<div style="color:#6b7378">{{ r.layer }}</div>
+<div style="color:#6b7378">{{ r.cc }}</div>
+<div onPointerDown="{{ r.down }}" onDoubleClick="{{ r.reset }}" style="height:14px;background:#dde1e3;position:relative;cursor:ew-resize;touch-action:none"><div style="position:absolute;left:0;top:0;bottom:0;width:{{ r.pct }};background:{{ r.accL }}"></div><div style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:{{ r.mid }}"></div></div>
+<div style="text-align:right;font-weight:600">{{ r.val }}</div>
+<sc-if value="{{ r.mod }}" hint-placeholder-val="{{ true }}">
+<div onClick="{{ r.tRamp }}" style="justify-self:center;width:14px;height:14px;border:1.5px solid #15181a;background:{{ r.rampL }};cursor:pointer"></div>
+<div style="grid-column:span 2;color:#6b7378;font-size:10px">{{ r.dipCc }}</div>
+</sc-if>
+<sc-if value="{{ r.noMod }}" hint-placeholder-val="{{ false }}">
+<div style="grid-column:span 3;text-align:center;color:#a7aeb2">·</div>
+</sc-if>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em">L MODE TOGGLE · CC 21</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ modesL }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ m.bgLab }};color:{{ m.colorLab }};cursor:pointer">{{ m.n3 }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ infoL.id }} {{ infoL.name }}</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em">ROUTING · CC 22</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ r.bgLab }};color:{{ r.colorLab }};cursor:pointer">{{ r.id }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ routeShort }}</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em">R MODE TOGGLE · CC 23</div>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ modesR }}" as="m" hint-placeholder-count="3">
+<div onClick="{{ m.pick }}" style="flex:1;padding:6px 0;text-align:center;font:600 11px 'IBM Plex Mono';background:{{ m.bgLab }};color:{{ m.colorLab }};cursor:pointer">{{ m.n3 }}</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'IBM Plex Mono'">→ {{ infoR.id }} {{ infoR.name }}</div>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:16px 20px;border-bottom:1px solid #c9ced1;display:flex;flex-direction:column;gap:8px">
+<div style="font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em">CUSTOMIZE DIPS · CC 71–78</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
+<sc-for list="{{ dips }}" as="d" hint-placeholder-count="8">
+<div onClick="{{ d.toggle }}" style="padding:7px 6px;font:600 10px 'IBM Plex Mono';border:1px solid #15181a;background:{{ d.bgLab }};color:{{ d.colorLab }};cursor:pointer;display:flex;justify-content:space-between"><span>{{ d.n }}</span><span>{{ d.state }}</span></div>
+</sc-for>
+</div>
+</div>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:8px;flex:1">
+<div style="display:flex;justify-content:space-between;font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em"><span>MIDI MONITOR · OUT</span><span onClick="{{ clearLog }}" style="cursor:pointer;text-decoration:underline">CLEAR</span></div>
+<sc-if value="{{ logEmpty }}" hint-placeholder-val="{{ true }}">
+<div style="font:500 12px/1.5 'IBM Plex Mono';color:#6b7378;padding:20px 0">Move a control to see outgoing messages.</div>
+</sc-if>
+<sc-for list="{{ log }}" as="l" hint-placeholder-count="0">
+<div style="display:grid;grid-template-columns:62px 34px 42px 40px 1fr;font:500 11px/22px 'IBM Plex Mono';border-bottom:1px dotted #c9ced1">
+<div style="color:#6b7378">{{ l.t }}</div><div>{{ l.type }}</div><div>{{ l.num }}</div><div style="font-weight:600">{{ l.v }}</div><div style="color:#6b7378">{{ l.label }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="border-top:1px solid #15181a;padding:14px 20px 18px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;gap:20px;font:600 10px 'IBM Plex Mono';color:#6b7378;letter-spacing:.08em"><span>SLOT MAP · PC 1–122</span><span style="color:#15181a">{{ cur.slotLabel }} {{ cur.name }}</span><span>■ toggle slots 1–4</span></div>
+<div style="display:grid;grid-template-columns:repeat(42,1fr);gap:2px">
+<sc-for list="{{ presetsAll }}" as="p" hint-placeholder-count="126">
+<div onClick="{{ p.pick }}" title="{{ p.name }}" style="height:22px;background:{{ p.bgLab }};color:{{ p.colorLab }};font:500 9px/22px 'IBM Plex Mono';text-align:center;cursor:pointer;outline:{{ p.outline }}">{{ p.n }}</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+<p class="dv-next">Try next: "push <a class="dv-oid" href="#1a">1a</a> further with a ramp/LFO editor" · "<a class="dv-oid" href="#1b">1b</a> layout with the <a class="dv-oid" href="#1c">1c</a> monitor as a drawer" · "tablet version of <a class="dv-oid" href="#1a">1a</a>"</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const LM=[{n:'Reverb',a:'Slow-verb',b:'Useful Ambience',fa:['Size','Decay','Diffusion','Freeze'],fb:['Size','Decay','Diffusion','Freeze']},{n:'Pitch',a:'Orchestral Swell',b:'Pitch Repeater',fa:['Swell time','Pitch','Feedback','Freeze'],fb:['Delay','Pitch','Repeats','Freeze']},{n:'Warp',a:'Pinging Phaser',b:'Spectral Modulator',fa:['Rate','Poles','Resonance','Pause'],fb:['Rate','Depth','Resonance','Pause']}];
+const RM=[{n:'Delay',a:'Tape Echo',b:'Grain Tumbler',fa:['Delay time','Feedback','Stability','Infinite'],fb:['Grain size','Feedback','Grain shape','Infinite']},{n:'Synth',a:'Impulse Synthesizer',b:'Sympathetic Resonator',fa:['Portamento','Texture','Attack/Rel','Infinite'],fb:['Onset','Feedback','Octave','Pitch freeze']},{n:'Bend',a:'Ensemble Expander',b:'Gen Lite',fa:['Rate','Depth','Voices','Random'],fb:['Rate','Depth','Crinkles','Tape stop']}];
+const FXI={time:0,modify:1,alt:2};
+const P=[
+{k:'tL',label:'L Time',short:'TIME',fx:'time',layer:'main',cc:14,ch:'L',mod:true,def:64},
+{k:'mL',label:'L Modify',short:'MODIFY',fx:'modify',layer:'main',cc:17,ch:'L',mod:true,def:64},
+{k:'mix',label:'Mix',short:'MIX',layer:'main',cc:15,ch:'M',def:64},
+{k:'blend',label:'Blend',short:'BLEND',layer:'main',cc:18,ch:'M',mod:true,def:64},
+{k:'mR',label:'R Modify',short:'MODIFY',fx:'modify',layer:'main',cc:19,ch:'R',mod:true,def:64},
+{k:'tR',label:'R Time',short:'TIME',fx:'time',layer:'main',cc:16,ch:'R',mod:true,def:64},
+{k:'aL',label:'L Alt',short:'ALT',fx:'alt',layer:'hidden',cc:24,ch:'L',def:64},
+{k:'eL',label:'L EQ',short:'EQ',layer:'hidden',cc:27,ch:'L',def:64},
+{k:'spill',label:'Spill',short:'SPILL',layer:'hidden',cc:25,ch:'M',def:0},
+{k:'glue',label:'Glue',short:'GLUE',layer:'hidden',cc:28,ch:'M',def:0},
+{k:'eR',label:'R EQ',short:'EQ',layer:'hidden',cc:29,ch:'R',def:64},
+{k:'wet',label:'Wet Volume',short:'WET VOL',layer:'hidden',cc:30,ch:'M',def:64},
+{k:'rs',label:'Ramp Speed',short:'RAMP SPD',layer:'hidden',cc:20,ch:'M',def:64},
+{k:'aR',label:'R Alt',short:'ALT',fx:'alt',layer:'hidden',cc:26,ch:'R',def:64}];
+const PM={};P.forEach(p=>PM[p.k]=p);
+const ROUTES=[{id:'L→R',desc:'Series — Left feeds Right · Blend = level of Right',short:'series L→R'},{id:'L+R',desc:'Parallel — side by side · Blend = L/R balance',short:'parallel'},{id:'R→L',desc:'Series — Right feeds Left · Blend = level of Left',short:'series R→L'}];
+const DIPS=['MISO','SPREAD','LATCH','L SWAP','R SWAP','UNSYNC','TRAILS','BANK'];
+const NAMES=['Low Tide','Choir in a Jar','Tape Attic','Glass Bells','Rust Halo','Slow Weather','Paper Moons','Hum & Hiss','Night Ferry','Bent Hymn','Dust Organ','Ghost Reel','Salt Air','Lantern','Undertow','Moth Light','Old Radio','Still Water','Copper Rain','Far Shore'];
+const AC={L:'oklch(0.78 0.15 65)',R:'oklch(0.78 0.15 195)',M:'#ece8e1'};
+const ACL={L:'oklch(0.62 0.15 65)',R:'oklch(0.58 0.12 210)',M:'#15181a'};
+const AMB='oklch(0.66 0.16 58)',INK='#1d1b17',PAP='#f3efe6';
+const ACP={L:AMB,R:INK,M:INK},ACPT={L:AMB,R:INK,M:'#6f6a60'};
+function seed(i){let s=(i+1)*9301+49297;const r=()=>{s=(s*9301+49297)%233280;return s/233280};const v={};P.forEach(p=>v[p.k]=Math.round(r()*127));return {v,modeL:i%3,modeR:(i*2+1)%3,route:(i+1)%3};}
+const clamp=x=>Math.max(0,Math.min(127,Math.round(x)));
+function info(v,modes,m,num){if(v<58)return {side:'A',name:modes[m].a,id:num+'A',amt:Math.round((58-v)/58*100)+'%',fx:modes[m].fa};if(v>69)return {side:'B',name:modes[m].b,id:num+'B',amt:Math.round((v-69)/58*100)+'%',fx:modes[m].fb};return {side:'—',name:'No effect',id:'',amt:'noon',fx:null};}
+class Component extends DCLogic {
+  constructor(p){super(p);const s=seed(0);this.t0=Date.now();this.state={...s,preset:0,dirty:false,dips:{SPREAD:true,TRAILS:true},ramp:{mL:true},exp:{mix:true},cv:{},log:[],cmp:'A',snap:{},stored:{},sync:'stale',spread:2,fsL:true,fsR:true,holdL:false,holdR:false,taps:[],bpm:null,subL:6,subR:6,ramping:false,flash:false,drawer:true,dtab:'params'};}
+  componentWillUnmount(){this.off&&this.off();}
+  push(type,num,v,label){const t=((Date.now()-this.t0)/1000);const ts=String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(1).padStart(4,'0');return log=>{const l=[...log];if(l.length&&l[0].type===type&&l[0].num===num)l[0]={t:ts,type,num,v,label};else l.unshift({t:ts,type,num,v,label});return l.slice(0,15);};}
+  setVal(k,v){this.setState(s=>({v:{...s.v,[k]:v},dirty:true,log:this.push('CC',PM[k].cc,v,PM[k].label)(s.log)}));}
+  drag(k,e){e.preventDefault();const sx=e.clientX,sy=e.clientY,v0=this.state.v[k];const mv=ev=>{const d=(ev.clientX-sx)-(ev.clientY-sy);this.setVal(k,clamp(v0+d*(ev.shiftKey?0.12:0.55)));};const up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);this.off=null;};window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);this.off=up;}
+  load(i){const st=this.state.stored[i];const s=st||seed(i);this.setState(o=>({...s,sync:(st||NAMES[i])?'sync':'unknown',v:{...s.v},preset:i,dirty:false,snap:{},cmp:'A',log:this.push('PC',i+1,'',NAMES[i]||'Empty')(o.log)}));}
+  extra(s,k,iL,iR){
+    const SUBS=['32nd','16th','16th trip','8th','8th trip','dotted 8th','quarter','quarter trip','dotted qtr','half','dotted half','whole','double whole'];
+    const SY={sync:{label:'In Sync',dot:INK,border:INK,desc:'Editor state matches what was last sent'},stale:{label:'Possibly Stale',dot:AMB,border:AMB,desc:'Launch, reconnect or Live — Send All to confirm'},unknown:{label:'Unknown',dot:'oklch(0.55 0.16 30)',border:'oklch(0.55 0.16 30)',desc:'Recalled a Slot with no Slot Map entry'}};
+    const order=['sync','stale','unknown'];
+    const fs=(c,cc,hcc,info)=>{const on=s['fs'+c],held=s['hold'+c];return {state:on?'ENGINE ON':'BYPASSED',btn:on?'ON':'BYPASSED',led:on?AMB:'transparent',cc,holdCc:hcc,holdName:(info.fx?info.fx[3]:'Hold').toUpperCase(),holdBg:held?AMB:'transparent',holdColor:INK,
+      toggle:()=>this.setState(o=>({['fs'+c]:!on,dirty:true,log:this.push('CC',cc,on?0:127,c+' Footswitch')(o.log)})),
+      holdDown:e=>{e.preventDefault();this.setState(o=>({['hold'+c]:true,log:this.push('CC',hcc,127,c+' Hold on')(o.log)}));},
+      holdUp:()=>{if(this.state['hold'+c])this.setState(o=>({['hold'+c]:false,log:this.push('CC',hcc,0,c+' Hold off')(o.log)}));}};};
+    const RD=[['L TIME','tL'],['L MOD','mL'],['BLEND','blend'],['R MOD','mR'],['R TIME','tR'],['BOUNCE','bounce'],['SWEEP','sweep'],['POLARITY','polarity']];
+    const rampDips=RD.map(([n,key],i)=>{const on=!!s.ramp[key];const lab=key==='sweep'?'SWEEP '+(on?'T':'B'):key==='polarity'?'POL '+(on?'R':'F'):n;return {n:lab,help:'CC '+(61+i),top:on?'2px':'14px',thumbP:on?AMB:'#b5ad9c',colorP:on?INK:'#6f6a60',toggle:()=>this.setState(o=>({ramp:{...o.ramp,[key]:!on},dirty:true,log:this.push('CC',61+i,on?0:127,'Dip '+n)(o.log)}))};});
+    const cyc=c=>()=>this.setState(o=>{const n=(o['sub'+c]+1)%13;return {['sub'+c]:n,dirty:true,log:this.push('CC',c==='L'?53:54,n,c+' subdivision · '+SUBS[n])(o.log)};});
+    const DT=[['params','PARAMETERS'],['monitor','MIDI MONITOR'],['slots','SLOTS']];
+    const sd=s.stored[s.preset]||seed(s.preset);
+    return {
+      drawer:{tf:s.drawer?'translateX(0)':'translateX(101%)',arrow:s.drawer?'◂':'▸',btnBg:s.drawer?INK:'transparent',btnColor:s.drawer?PAP:INK,toggle:()=>this.setState(o=>({drawer:!o.drawer}))},
+      dtabs:DT.map(([id,n])=>{const on=s.dtab===id;return {n,badge:id==='monitor'&&s.log.length?String(s.log.length):'',bg:on?INK:'transparent',color:on?PAP:INK,pick:()=>this.setState({dtab:id,drawer:true})};}),
+      dIsParams:s.dtab==='params',dIsMonitor:s.dtab==='monitor',dIsSlots:s.dtab==='slots',
+      curSlot:{pc:s.preset+1,toggle:['TOGGLE RIGHT','TOGGLE LEFT','TOGGLE LEFT (BANK)','TOGGLE RIGHT (BANK)'][s.preset]||'MIDI ONLY',combo:LM[sd.modeL].n+' '+ROUTES[sd.route].id+' '+RM[sd.modeR].n,recall:()=>this.load(s.preset)},
+      sync:{...SY[s.sync],cycle:()=>this.setState(o=>({sync:order[(order.indexOf(o.sync)+1)%3]}))},
+      fsL:fs('L',103,105,iL), fsR:fs('R',102,106,iR),
+      knobsC4:[k.spill,k.glue,k.wet,k.rs],
+      spreadOpts:['L only','Both','R only'].map((n,i)=>{const on=s.spread===i+1;return {n,bg:on?INK:'transparent',color:on?PAP:'#6f6a60',pick:()=>this.setState(o=>({spread:i+1,dirty:true,log:this.push('CC',32,i+1,'Spread · '+n)(o.log)}))};}),
+      rampDips,
+      tempo:{bpm:s.bpm?s.bpm.toFixed(1):'—',subL:SUBS[s.subL],subR:SUBS[s.subR],note:s.dips.UNSYNC?'L/R unsynced':'shared tempo',flash:s.flash?AMB:'#f3efe6',ramp:s.ramping?'ON':'OFF',rampBg:s.ramping?INK:'#ece7db',rampColor:s.ramping?PAP:INK,cycleL:cyc('L'),cycleR:cyc('R'),
+        toggleRamp:()=>this.setState(o=>({ramping:!o.ramping,log:this.push('CC',52,o.ramping?0:127,'Ramping '+(o.ramping?'off':'on'))(o.log)})),
+        tap:()=>{const now=Date.now();this.setState(o=>{const t=[...o.taps.filter(x=>now-x<2500),now].slice(-4);let bpm=o.bpm;if(t.length>1){const d=(t[t.length-1]-t[0])/(t.length-1);bpm=60000/d;}return {taps:t,bpm,flash:true,log:this.push('CC',93,127,'Tap')(o.log)};});clearTimeout(this.ft);this.ft=setTimeout(()=>this.setState({flash:false}),120);}}
+    };
+  }
+  pname(i){return NAMES[i]||(i<20?'':'—');}
+  renderVals(){
+    const s=this.state,v=s.v;
+    const iL=info(v.mL,LM,s.modeL,s.modeL+1),iR=info(v.mR,RM,s.modeR,s.modeR+4);
+    const k={};P.forEach(p=>{const ii=p.ch==='L'?iL:p.ch==='R'?iR:null;const mean=p.fx&&ii&&ii.fx?ii.fx[FXI[p.fx]]:null;const val=v[p.k],deg=val/127*270;k[p.k]={val,pct:(val/127*100).toFixed(1)+'%',rot:'rotate('+(-135+deg)+'deg)',arcA:'conic-gradient(from 225deg,'+AC[p.ch]+' 0deg '+deg+'deg,#34322e '+deg+'deg 270deg,transparent 270deg)',arcP:'conic-gradient(from 225deg,'+ACP[p.ch]+' 0deg '+deg+'deg,#d4ccbb '+deg+'deg 270deg,transparent 270deg)',short:mean?mean.toUpperCase():p.short,mean:mean||p.short.charAt(0)+p.short.slice(1).toLowerCase(),label:p.label,down:e=>this.drag(p.k,e),reset:()=>this.setVal(p.k,p.def)};});
+    const modes=(M,key,acc)=>M.map((m,i)=>{const on=s[key]===i;return {...m,n3:m.n.slice(0,3).toUpperCase(),pick:()=>this.setState(o=>({[key]:i,dirty:true,log:this.push('CC',key==='modeL'?21:23,i+1,(key==='modeL'?'L ':'R ')+m.n)(o.log)})),bgDark:on?'#2b2925':'transparent',borderDark:on?acc:'#2c2a27',lineLight:on?'#1d1b17':'transparent',colorLight:on?'#1d1b17':'#8a8478',bgLab:on?'#15181a':'#dde1e3',colorLab:on?'#eceeef':'#15181a',bgP:on?'#ece7db':'transparent',borderP:on?INK:'#d4ccbb',bgLabP:on?INK:'#e6dfd0',colorLabP:on?PAP:INK};});
+    const pr=i=>{const on=s.preset===i,name=NAMES[i]||'—',sd=s.stored[i]||seed(i);return {n:String(i+1).padStart(2,'0'),tn:String(i+1).padStart(2,'0')+' · '+['TOGGLE R','TOGGLE L','L · BANK','R · BANK'][i],name,on,combo:LM[sd.modeL].n+' '+ROUTES[sd.route].id+' '+RM[sd.modeR].n,pick:()=>this.load(i),bgDark:on?'#2b2925':'transparent',border:on?AC.L:'#2c2a27',colorDark:on?'#ece8e1':(NAMES[i]?'#c9c3b9':'#5c5852'),bgLight:on?'#fbf8f1':'transparent',bgLab:on?'#15181a':(i<4?'#9aa3a8':(NAMES[i]?'#c9ced1':'#dde1e3')),colorLab:on?'#eceeef':'#15181a',outline:on?'2px solid '+ACL.L:'none',bgP:on?'#ece7db':'transparent',borderP:on?AMB:'#d4ccbb',colorP:NAMES[i]?INK:'#b5ad9c',bgLabP:on?INK:(i<4?AMB:(NAMES[i]?'#d4ccbb':'#e9e3d6')),colorLabP:on?PAP:INK,outlineP:on?'2px solid '+AMB:'none'};};
+    const all=Array.from({length:122},(_,i)=>pr(i));
+    const sl=keys=>keys.map(x=>k[x]);
+    const tog=(set,key)=>()=>this.setState(o=>({[set]:{...o[set],[key]:!o[set][key]},dirty:true}));
+    const DIPCC={tL:61,mL:62,blend:63,mR:64,tR:65};const params=P.map(p=>({...k[p.k],label:p.label,dipCc:'CC '+DIPCC[p.k],layer:p.layer,cc:p.cc,mod:!!p.mod,noMod:!p.mod,accL:ACL[p.ch],mid:p.k[0]==='m'&&p.k!=='mix'?'#15181a':'transparent',rampL:s.ramp[p.k]?'#15181a':'transparent',expL:s.exp[p.k]?ACL.L:'transparent',cvL:s.cv[p.k]?ACL.R:'transparent',accP:ACPT[p.ch],rampP:s.ramp[p.k]?INK:'transparent',expP:s.exp[p.k]?AMB:'transparent',cvP:s.cv[p.k]?'#6f6a60':'transparent',tRamp:tog('ramp',p.k),tExp:tog('exp',p.k),tCv:tog('cv',p.k)}));
+    const modRows=P.filter(p=>p.mod).map(p=>({short:p.label.toUpperCase(),tRamp:tog('ramp',p.k),rampDark:s.ramp[p.k]?AC.L:'transparent',rampDarkC:s.ramp[p.k]?'#151514':'#b9b3aa',rampP:s.ramp[p.k]?AMB:'transparent',rampPC:s.ramp[p.k]?INK:'#4a463f'}));
+    return {
+      k, cmp:s.cmp,
+      cur:{name:NAMES[s.preset]||'Untitled',slotLabel:String(s.preset+1).padStart(2,'0'),dirty:s.dirty?'edited':''},
+      modesL:modes(LM,'modeL',AC.L), modesR:modes(RM,'modeR',AC.R),
+      curModeL:LM[s.modeL], curModeR:RM[s.modeR],
+      infoL:iL, infoR:iR,
+      knobsL:sl(['tL','mL']), knobsL2:sl(['aL','eL']), knobsC:sl(['mix','blend']), knobsC2:sl(['spill','glue']), knobsR:sl(['mR','tR']), knobsR2:sl(['aR','eR']),
+      slidersL:[{...k.tL,label:k.tL.mean},{...k.aL,label:k.aL.mean},{...k.eL,label:'EQ'}],
+      slidersR:[{...k.tR,label:k.tR.mean},{...k.aR,label:k.aR.mean},{...k.eR,label:'EQ'}],
+      slidersM:[{...k.mix,label:'Mix'},{...k.blend,label:'Blend'},{...k.spill,label:'Spill'},{...k.glue,label:'Glue'}],
+      routes:ROUTES.map((r,i)=>{const on=s.route===i;return {...r,pick:()=>this.setState(o=>({route:i,dirty:true,log:this.push('CC',22,i+1,'Routing '+r.id)(o.log)})),bgDark:on?'#ece8e1':'transparent',colorDark:on?'#151514':'#8f8a82',bgLab:on?'#15181a':'#dde1e3',colorLab:on?'#eceeef':'#15181a',bgP:on?INK:'transparent',colorP:on?PAP:'#6f6a60',bgLabP:on?INK:'#e6dfd0',colorLabP:on?PAP:INK};}),
+      routeDesc:ROUTES[s.route].desc, routeShort:ROUTES[s.route].short,
+      flow:{dir:s.route===1?'column':'row',orderL:s.route===2?2:0,orderR:s.route===2?0:2,conn:s.route===1?'+':'→'},
+      dips:DIPS.map((n,i)=>{const on=!!s.dips[n];return {n,state:on?'ON':'off',toggle:()=>this.setState(o=>({dips:{...o.dips,[n]:!on},dirty:true,log:this.push('CC',71+i,on?0:127,'Dip '+n)(o.log)})),top:on?'2px':'14px',thumbDark:on?AC.L:'#5c5852',colorDark:on?'#ece8e1':'#8f8a82',bgLight:on?'#1d1b17':'transparent',colorLight:on?'#f3efe6':'#1d1b17',bgLab:on?'#15181a':'transparent',colorLab:on?'#eceeef':'#15181a',thumbP:on?AMB:'#b5ad9c',colorP:on?INK:'#6f6a60',bgLabP:on?INK:'transparent',colorLabP:on?PAP:INK};}),
+      modRows, params, ...this.extra(s,k,iL,iR),
+      presetsOnboard:all.slice(0,4), presetsMidiShort:all.slice(4,17), presetsNotebook:all.slice(0,14), presetsAll:all,
+      log:s.log, logEmpty:s.log.length===0,
+      clearLog:()=>this.setState({log:[]}),
+      randomize:()=>{const nv={};P.forEach(p=>nv[p.k]=Math.round(Math.random()*127));this.setState(o=>({v:nv,modeL:Math.floor(Math.random()*3),modeR:Math.floor(Math.random()*3),dirty:true,log:this.push('SYX','—','',"Editor randomize · 12 CCs")(o.log)}));},
+      save:()=>this.setState(o=>({dirty:false,sync:'sync',stored:{...o.stored,[o.preset]:{v:{...o.v},modeL:o.modeL,modeR:o.modeR,route:o.route}},log:this.push('CC',111,o.preset+1,'Save to Slot')(o.log)})),
+      sendAll:()=>this.setState(o=>({sync:'sync',log:P.slice().reverse().reduce((l,p)=>this.push('CC',p.cc,o.v[p.k],p.label)(l),o.log)})),
+      toggleCmp:()=>this.setState(o=>{const other=o.cmp==='A'?'B':'A';const cur={v:o.v,modeL:o.modeL,modeR:o.modeR,route:o.route};const tgt=o.snap[other]||cur;return {...tgt,cmp:other,snap:{...o.snap,[o.cmp]:cur}};})
+    };
+  }
+}
+</script>
+</body>
+</html>

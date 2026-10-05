@@ -1,0 +1,52 @@
+import { PARAMS, type ParamDef, type PresetParamId } from '../../midi/map';
+import type { WorkingState } from '../../model/state';
+import { DipSwitch } from '../DipSwitch';
+
+/** The labels printed beside each dip. */
+const SHORT: Partial<Record<PresetParamId, string>> = {
+  lTimeTarget: 'L Time',
+  lModifyTarget: 'L Mod',
+  blendTarget: 'Blend',
+  rModifyTarget: 'R Mod',
+  rTimeTarget: 'R Time',
+  bounce: 'Bounce',
+  sweep: 'Sweep',
+  polarity: 'Pol',
+  miso: 'Miso',
+  spreadDip: 'Spread',
+  latch: 'Latch',
+  lSwap: 'L Swap',
+  rSwap: 'R Swap',
+  unsync: 'Unsync',
+  trails: 'Trails',
+  bank: 'Bank',
+};
+
+const BANKS: { group: ParamDef['group']; title: string }[] = [
+  { group: 'dipRamp', title: 'Ramp / Expression targets' },
+  { group: 'dipCustom', title: 'Customize' },
+];
+
+/** Both dip banks, left to right as on the pedal (SPEC.md §3.5, §4.5). */
+export function DipPanel({ state, setParam }: { state: WorkingState; setParam(id: PresetParamId, value: number): void }) {
+  return (
+    <section className="card dip-card" aria-label="Dip switches">
+      {BANKS.map(({ group, title }) => {
+        const dips = Object.values(PARAMS).filter((p) => p.group === group) as (ParamDef & { id: PresetParamId })[];
+        const ccs = `CC ${dips[0]!.cc}–${dips.at(-1)!.cc}`;
+        return (
+          <div key={group} className="dip-bank" role="group" aria-label={title}>
+            <div className="dip-bank-title">
+              {title} · {ccs}
+            </div>
+            <div className="dip-bank-switches">
+              {dips.map((p) => (
+                <DipSwitch key={p.id} param={p} value={state[p.id]} short={SHORT[p.id]!} onChange={(v) => setParam(p.id, v)} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}

@@ -1,0 +1,49 @@
+import { useEditorStore } from '../../store/editorStore';
+import { useLayoutStore, type DrawerTab } from '../../store/layoutStore';
+import { MidiMonitor } from './MidiMonitor';
+import { ParamTable } from './ParamTable';
+import { SlotsTab } from './SlotsTab';
+
+const TABS: { id: DrawerTab; label: string }[] = [
+  { id: 'params', label: 'Parameters' },
+  { id: 'monitor', label: 'MIDI Monitor' },
+  { id: 'slots', label: 'Slots' },
+];
+
+/** A slide-over with the parameter table, the MIDI Monitor and the Slot Map. Inert while closed. */
+export function DataDrawer() {
+  const { drawerOpen, drawerTab, showTab, closeDrawer } = useLayoutStore();
+  const working = useEditorStore((s) => s.working);
+  const setParam = useEditorStore((s) => s.setParam);
+  const sentCount = useEditorStore((s) => s.sent.length);
+
+  return (
+    <aside id="data-drawer" className={`data-drawer${drawerOpen ? ' is-open' : ''}`} aria-label="Data" inert={!drawerOpen}>
+      <div className="drawer-tabs" role="tablist" aria-label="Data">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`drawer-tab-${t.id}`}
+            aria-selected={drawerTab === t.id}
+            aria-controls="drawer-panel"
+            className="drawer-tab"
+            onClick={() => showTab(t.id)}
+          >
+            {t.label}
+            {t.id === 'monitor' && sentCount > 0 && <span className="tab-badge">{sentCount}</span>}
+          </button>
+        ))}
+        <button type="button" className="drawer-close" aria-label="Close Data drawer" onClick={closeDrawer}>
+          ×
+        </button>
+      </div>
+      <div id="drawer-panel" className="drawer-body" role="tabpanel" aria-labelledby={`drawer-tab-${drawerTab}`}>
+        {drawerTab === 'params' && <ParamTable state={working} setParam={setParam} />}
+        {drawerTab === 'monitor' && <MidiMonitor />}
+        {drawerTab === 'slots' && <SlotsTab />}
+      </div>
+    </aside>
+  );
+}

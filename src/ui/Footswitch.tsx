@@ -19,7 +19,10 @@ export function Footswitch({ param, value, onChange }: Props) {
       onClick={() => onChange(on ? param.min : param.max)}
     >
       <span className="led" aria-hidden="true" />
-      {on ? 'On' : 'Bypassed'}
+      <span>
+        <span className="footswitch-state">{on ? 'On' : 'Bypassed'}</span>
+        <span className="footswitch-cc">Footswitch · CC {param.cc}</span>
+      </span>
     </button>
   );
 }

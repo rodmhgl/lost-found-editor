@@ -1,0 +1,31 @@
+import { SLOT_COUNT } from '../midi/map';
+
+// Slot naming (SPEC.md §3.3, §5.7). Never "Preset 1/2": the pedal's printed labels are reversed relative to Slots.
+
+const TOGGLE_SLOTS: Record<number, { name: string; short: string }> = {
+  1: { name: 'Toggle Right', short: 'Toggle R' },
+  2: { name: 'Toggle Left', short: 'Toggle L' },
+  3: { name: 'Toggle Left (Bank)', short: 'L · Bank' },
+  4: { name: 'Toggle Right (Bank)', short: 'R · Bank' },
+};
+
+export const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
+
+export function isToggleSlot(slot: number): boolean {
+  return slot in TOGGLE_SLOTS;
+}
+
+/** Where a Slot is reached from: its toggle position, or MIDI only. */
+export function slotReach(slot: number): string {
+  return TOGGLE_SLOTS[slot]?.name ?? 'MIDI only';
+}
+
+/** The short form for the Toggle Slot tiles, e.g. "Toggle R" or "L · Bank". */
+export function slotReachShort(slot: number): string {
+  return TOGGLE_SLOTS[slot]?.short ?? 'MIDI only';
+}
+
+/** Two-digit Slot number, e.g. "05". */
+export function slotNumber(slot: number): string {
+  return String(slot).padStart(2, '0');
+}

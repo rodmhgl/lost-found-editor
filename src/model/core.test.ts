@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PARAMS } from '../midi/map';
-import { applyAction, applyHold, encodeSendAll, sendAllOrder } from './core';
+import { applyAction, applyHold, applyRamping, encodeRecall, encodeSendAll, encodeStore, encodeTap, sendAllOrder } from './core';
 import { defaultPerformanceState, defaultWorkingState } from './state';
 
 describe('applyAction: setParam', () => {
@@ -142,18 +142,18 @@ describe('applyHold', () => {
   });
 
   it('leaves the other Channel’s Hold alone', () => {
-    const result = applyHold({ lHold: false, rHold: true }, { channel: 'L', on: true }, ctx);
+    const result = applyHold({ lHold: false, rHold: true, ramping: false }, { channel: 'L', on: true }, ctx);
 
-    expect(result.performance).toEqual({ lHold: true, rHold: true });
+    expect(result.performance).toEqual({ lHold: true, rHold: true, ramping: false });
   });
 });
 
 describe('Send All', () => {
   const ctx = { midiChannel: 2 };
 
-  it('sends every Working State control once, in order dips → toggles → Hidden Options → knobs → footswitches', () => {
+  it('sends every Working State control once, in order dips → toggles → Hidden Options → knobs → footswitches → subdivisions', () => {
     const groups = sendAllOrder().map((id) => PARAMS[id].group);
-    const rank = (g: string) => ['dipRamp', 'dipCustom', 'toggle', 'hidden', 'knob', 'footswitch'].indexOf(g);
+    const rank = (g: string) => ['dipRamp', 'dipCustom', 'toggle', 'hidden', 'knob', 'footswitch', 'tempo'].indexOf(g);
 
     expect(groups.map(rank)).toEqual([...groups.map(rank)].sort((a, b) => a - b));
     expect(new Set(sendAllOrder())).toEqual(new Set(Object.keys(defaultWorkingState())));
@@ -164,8 +164,15 @@ describe('Send All', () => {
     const state = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127, glue: 90, spread: 3 };
 
     expect(encodeSendAll(state, ctx)).toEqual([
+      ...[61, 62, 63, 64, 65, 66, 67, 68].map((cc) => [0xb1, cc, 0]), // Ramp / Expression targets
+      [0xb1, 71, 0], // Miso
+      [0xb1, 72, 0], // Spread dip
+      [0xb1, 73, 0], // Latch
       [0xb1, 74, 127], // L Swap
       [0xb1, 75, 0], // R Swap
+      [0xb1, 76, 0], // Unsync
+      [0xb1, 77, 0], // Trails
+      [0xb1, 78, 0], // Bank
       [0xb1, 21, 1], // L Mode toggle
       [0xb1, 23, 1], // R Mode toggle
       [0xb1, 22, 2], // Routing
@@ -186,11 +193,78 @@ describe('Send All', () => {
       [0xb1, 18, 64], // Blend
       [0xb1, 102, 0], // R Footswitch
       [0xb1, 103, 127], // L Footswitch
+      [0xb1, 53, 6], // L Subdivision: quarter
+      [0xb1, 54, 6], // R Subdivision: quarter
     ]);
   });
 
-  it('never sends Hold, which is a Performance Control', () => {
-    expect(sendAllOrder()).not.toContain('lHold');
-    expect(sendAllOrder()).not.toContain('rHold');
+  it('never sends Performance Controls: Hold, Ramping, Tap', () => {
+    for (const id of ['lHold', 'rHold', 'ramping', 'tap']) expect(sendAllOrder()).not.toContain(id);
+  });
+});
+
+describe('dip switches', () => {
+  const ctx = { midiChannel: 2 };
+
+  it.each([
+    ['lTimeTarget', 61],
+    ['lModifyTarget', 62],
+    ['blendTarget', 63],
+    ['rModifyTarget', 64],
+    ['rTimeTarget', 65],
+    ['bounce', 66],
+    ['sweep', 67],
+    ['polarity', 68],
+    ['miso', 71],
+    ['spreadDip', 72],
+    ['latch', 73],
+    ['lSwap', 74],
+    ['rSwap', 75],
+    ['unsync', 76],
+    ['trails', 77],
+    ['bank', 78],
+  ] as const)('%s sends CC %i = 127 on, 0 off, and is saved with Presets', (id, cc) => {
+    const on = applyAction(defaultWorkingState(), { type: 'setParam', id, value: 1 }, ctx);
+    const off = applyAction(on.state, { type: 'setParam', id, value: 0 }, ctx);
+
+    expect(on.messages).toEqual([[0xb1, cc, 127]]);
+    expect(off.messages).toEqual([[0xb1, cc, 0]]);
+    expect(PARAMS[id].scope).toBe('preset');
+  });
+
+  it('names Sweep B/T and Polarity F/R', () => {
+    expect(PARAMS.sweep.values.map((v) => v.label)).toEqual(['B', 'T']);
+    expect(PARAMS.polarity.values.map((v) => v.label)).toEqual(['F', 'R']);
+  });
+});
+
+describe('tempo, Slots and Performance Controls', () => {
+  const ctx = { midiChannel: 2 };
+
+  it.each([
+    ['lSubdivision', 53],
+    ['rSubdivision', 54],
+  ] as const)('%s sends CC %i with the 13-value enum, double whole as 12', (id, cc) => {
+    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value: 0 }, ctx).messages).toEqual([[0xb1, cc, 0]]);
+    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value: 40 }, ctx).messages).toEqual([[0xb1, cc, 12]]);
+    expect(PARAMS[id].values.at(12)?.label).toBe('double whole');
+  });
+
+  it('Ramping On sends CC 52 = 127 and Off sends 0, outside the Working State', () => {
+    const on = applyRamping(defaultPerformanceState(), true, ctx);
+
+    expect(on.messages).toEqual([[0xb1, 52, 127]]);
+    expect(on.performance.ramping).toBe(true);
+    expect(applyRamping(on.performance, false, ctx).messages).toEqual([[0xb1, 52, 0]]);
+    expect(Object.keys(defaultWorkingState())).not.toContain('ramping');
+  });
+
+  it('Tap sends CC 93', () => {
+    expect(encodeTap(ctx)).toEqual([0xb1, 93, 127]);
+  });
+
+  it('recalls Slot n with PC n and stores it with CC 111 = n', () => {
+    expect(encodeRecall(5, ctx)).toEqual([0xc1, 5]);
+    expect(encodeStore(122, ctx)).toEqual([0xb1, 111, 122]);
   });
 });

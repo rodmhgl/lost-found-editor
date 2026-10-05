@@ -1,5 +1,5 @@
-import { controlChange, type MidiMessage } from '../midi/encode';
-import { CHANNEL_PARAMS, PARAMS, clampToParam, type ParamDef, type PresetParamId } from '../midi/map';
+import { controlChange, programChange, type MidiMessage } from '../midi/encode';
+import { CHANNEL_PARAMS, PARAMS, SAVE_TO_SLOT_CC, clampToParam, type ParamDef, type PresetParamId } from '../midi/map';
 import type { Channel } from './derive';
 import type { PerformanceState, WorkingState } from './state';
 
@@ -34,8 +34,32 @@ export function applyHold(performance: PerformanceState, action: HoldAction, ctx
   };
 }
 
+/** Ramping is a level: On (127) lets the ramp run, Off (0) stops it (SPEC.md §4.6). Never touches the Working State. */
+export function applyRamping(performance: PerformanceState, on: boolean, ctx: CoreContext): PerformanceResult {
+  const param = PARAMS.ramping;
+  return {
+    performance: { ...performance, ramping: on },
+    messages: [controlChange(ctx.midiChannel, param.cc, on ? param.max : param.min)],
+  };
+}
+
+/** Tap Tempo is a trigger: any value counts as a tap, so it sends 127. */
+export function encodeTap(ctx: CoreContext): MidiMessage {
+  return controlChange(ctx.midiChannel, PARAMS.tap.cc, PARAMS.tap.default);
+}
+
+/** Recalls Slot n with PC n; PC 0 is Live (SPEC.md §4.7). */
+export function encodeRecall(slot: number, ctx: CoreContext): MidiMessage {
+  return programChange(ctx.midiChannel, slot);
+}
+
+/** Stores the pedal's current state into Slot n. Send All first, so the pedal holds the Working State. */
+export function encodeStore(slot: number, ctx: CoreContext): MidiMessage {
+  return controlChange(ctx.midiChannel, SAVE_TO_SLOT_CC, slot);
+}
+
 /** Send All goes group by group in this order (SPEC.md §5.1). */
-const SEND_ALL_GROUPS: ParamDef['group'][] = ['dipRamp', 'dipCustom', 'toggle', 'hidden', 'knob', 'footswitch'];
+const SEND_ALL_GROUPS: ParamDef['group'][] = ['dipRamp', 'dipCustom', 'toggle', 'hidden', 'knob', 'footswitch', 'tempo'];
 
 /** Every Working State control in the order Send All transmits it. */
 export function sendAllOrder(): PresetParamId[] {

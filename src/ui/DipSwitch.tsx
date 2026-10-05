@@ -4,22 +4,32 @@ type Props = {
   param: ParamDef;
   value: number;
   onChange(value: number): void;
+  /** The short printed label, e.g. "L MOD"; Sweep and Polarity add their B/T, F/R setting. */
+  short: string;
 };
 
-/** An on/off dip; sends 0 / 127. */
-export function DipSwitch({ param, value, onChange }: Props) {
+/** A vertical on/off dip; sends 0 / 127. On is up. */
+export function DipSwitch({ param, value, onChange, short }: Props) {
   const on = isOn(value);
+  const setting = param.values?.find((v) => v.value === value)?.label;
+  const named = setting && setting !== 'On' && setting !== 'Off' ? ` ${setting}` : '';
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={param.label}
       className="dip-switch"
-      title={param.help}
+      title={`${param.label} · CC ${param.cc}\n${param.help}`}
       onClick={() => onChange(on ? param.min : param.max)}
     >
-      <span className="dip-switch-track" aria-hidden="true" />
-      {param.label}
+      <span className="dip-switch-track" aria-hidden="true">
+        <span className="dip-switch-thumb" />
+      </span>
+      <span className="dip-switch-label">
+        {short}
+        {named}
+      </span>
     </button>
   );
 }
