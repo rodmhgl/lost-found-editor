@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_SYNC_STATUS, NO_UNKNOWN_MODES, nextSyncStatus, nextUnknownModes, type SyncStatus } from './sync';
+import { INITIAL_SYNC_STATUS, NO_UNKNOWN_MODES, nextSync, nextSyncStatus, type SyncStatus } from './sync';
 
 const ALL: SyncStatus[] = ['inSync', 'possiblyStale', 'unknown'];
 
@@ -31,26 +31,30 @@ describe('Sync Status', () => {
 });
 
 describe('Channels whose Mode is unknown', () => {
+  const unknown = (L: boolean, R: boolean) => ({ status: 'unknown' as const, unknownModes: { L, R } });
+
   it('starts with none', () => {
     expect(NO_UNKNOWN_MODES).toEqual({ L: false, R: false });
   });
 
   it('marks only the Channel a Random trigger affected, or both', () => {
-    expect(nextUnknownModes(NO_UNKNOWN_MODES, { random: 'L' })).toEqual({ L: true, R: false });
-    expect(nextUnknownModes(NO_UNKNOWN_MODES, { random: 'R' })).toEqual({ L: false, R: true });
-    expect(nextUnknownModes(NO_UNKNOWN_MODES, { random: 'both' })).toEqual({ L: true, R: true });
-    expect(nextUnknownModes({ L: true, R: false }, { random: 'R' })).toEqual({ L: true, R: true });
+    const inSync = { status: 'inSync' as const, unknownModes: NO_UNKNOWN_MODES };
+
+    expect(nextSync(inSync, { random: 'L' })).toEqual(unknown(true, false));
+    expect(nextSync(inSync, { random: 'R' })).toEqual(unknown(false, true));
+    expect(nextSync(inSync, { random: 'both' })).toEqual(unknown(true, true));
+    expect(nextSync(unknown(true, false), { random: 'R' })).toEqual(unknown(true, true));
   });
 
   it('marks both after recalling a Slot no Slot Map knows', () => {
-    expect(nextUnknownModes(NO_UNKNOWN_MODES, 'recall')).toEqual({ L: true, R: true });
+    expect(nextSync(unknown(true, false), 'recall')).toEqual(unknown(true, true));
   });
 
   it('keeps them through single edits', () => {
-    expect(nextUnknownModes({ L: true, R: false }, 'edit')).toEqual({ L: true, R: false });
+    expect(nextSync(unknown(true, false), 'edit')).toEqual(unknown(true, false));
   });
 
   it.each(['sendAll', 'reconnect'] as const)('clears them on %s, as the Sync Status leaves Unknown', (event) => {
-    expect(nextUnknownModes({ L: true, R: true }, event)).toEqual(NO_UNKNOWN_MODES);
+    expect(nextSync(unknown(true, true), event).unknownModes).toEqual(NO_UNKNOWN_MODES);
   });
 });

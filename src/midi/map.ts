@@ -528,6 +528,11 @@ export type RandomTarget = 'L' | 'R' | 'both';
 /** The Random trigger for each target (CC 112–114). */
 export const RANDOM_PARAMS = { L: 'randomL', R: 'randomR', both: 'randomBoth' } as const satisfies Record<RandomTarget, ParamId>;
 
+/** The target a Random trigger param fires, or undefined for any other param. */
+export function randomTargetOf(id: string): RandomTarget | undefined {
+  return (Object.keys(RANDOM_PARAMS) as RandomTarget[]).find((t) => RANDOM_PARAMS[t] === id);
+}
+
 /** How the pedal reads an on/off control: 0 = off, ≥1 = on. */
 export function isOn(value: number): boolean {
   return value >= 1;

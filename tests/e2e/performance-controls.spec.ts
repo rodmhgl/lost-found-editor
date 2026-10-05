@@ -15,6 +15,17 @@ test('Space taps tempo, except while a control that uses Space has focus', async
   await tempo.getByLabel('L Subdivision').focus();
   await page.keyboard.press('Space');
   await expect(log.getByRole('listitem')).toHaveCount(2);
+
+  // A button clicked with the mouse keeps focus, but Space still taps rather than pressing it again.
+  await tempo.getByRole('button', { name: 'Random L Mode' }).click();
+  await page.keyboard.press('Space');
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 93 = 127 → Tap Tempo');
+  await expect(log.getByRole('listitem')).toHaveCount(4);
+
+  // Reached from the keyboard, a button keeps Space for itself.
+  await tempo.getByRole('button', { name: 'Random R Mode' }).focus();
+  await page.keyboard.press('Space');
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 113 = 127 → Random R Mode');
 });
 
 test('Expression sends CC 100', async ({ page }) => {

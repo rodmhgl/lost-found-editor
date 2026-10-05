@@ -40,20 +40,20 @@ export function nextSyncStatus(status: SyncStatus, event: SyncEvent): SyncStatus
   }
 }
 
-/** Which Channels show "Mode: unknown": only those a Random trigger hit, or both after an unknown recall. */
-export function nextUnknownModes(modes: UnknownModes, event: SyncEvent): UnknownModes {
+export type SyncState = { status: SyncStatus; unknownModes: UnknownModes };
+
+/**
+ * The Sync Status and which Channels show "Mode: unknown". A Channel's Mode is only ever unknown while the
+ * Sync Status is: whatever makes it leave Unknown makes every Mode known again.
+ */
+export function nextSync(sync: SyncState, event: SyncEvent): SyncState {
+  const status = nextSyncStatus(sync.status, event);
+  if (status !== 'unknown') return { status, unknownModes: NO_UNKNOWN_MODES };
   if (typeof event === 'object') {
+    // Only the Channel(s) a Random trigger hit; any already unknown stay so.
     const { random } = event;
-    return { L: modes.L || random !== 'R', R: modes.R || random !== 'L' };
+    return { status, unknownModes: { L: sync.unknownModes.L || random !== 'R', R: sync.unknownModes.R || random !== 'L' } };
   }
-  switch (event) {
-    case 'sendAll':
-    case 'reconnect':
-      // The Sync Status has left Unknown, so no Channel is singled out any more.
-      return NO_UNKNOWN_MODES;
-    case 'edit':
-      return modes;
-    case 'recall':
-      return { L: true, R: true };
-  }
+  // An unknown recall hides both Modes; an edit fixes one control, not a Mode.
+  return { status, unknownModes: event === 'recall' ? { L: true, R: true } : sync.unknownModes };
 }

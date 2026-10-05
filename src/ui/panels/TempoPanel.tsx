@@ -5,14 +5,22 @@ import { useEditorStore } from '../../store/editorStore';
 /** How long the Tap button flashes per tap. */
 const TAP_FLASH_MS = 120;
 
-const RANDOM_BUTTONS: { target: RandomTarget; label: string }[] = [
-  { target: 'L', label: 'L' },
-  { target: 'both', label: 'Both' },
-  { target: 'R', label: 'R' },
-];
+/** Laid out as on the pedal: Left, both, Right. */
+const RANDOM_TARGETS: RandomTarget[] = ['L', 'both', 'R'];
 
-/** Space would type, press or toggle in these, so it only taps elsewhere. */
-const SPACE_HANDLED_BY = 'input, select, textarea, button, [contenteditable], [role="slider"], [role="switch"], [role="tab"]';
+/** Space types or opens in these, so it never taps there. */
+const TEXT_ENTRY = 'input:not([type="range"]), select, textarea, [contenteditable]';
+
+/** Space presses these, but only when reached from the keyboard: a button left focused by a mouse click still lets Space tap. */
+const SPACE_PRESSES = 'button, input[type="range"], [role="slider"], [role="switch"], [role="tab"]';
+
+/** Whether Space belongs to the focused control rather than to Tap. */
+function spaceBelongsTo(target: EventTarget | null, mouseFocused: Element | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(TEXT_ENTRY)) return true;
+  const control = target.closest(SPACE_PRESSES);
+  return !!control && control !== mouseFocused;
+}
 
 /** Tap tempo, per-Channel subdivisions, Ramping, Expression and the pedal's Random triggers (SPEC.md §3.6, §5.5). */
 export function TempoPanel() {
@@ -36,14 +44,29 @@ export function TempoPanel() {
   const tapRef = useRef(tap);
   tapRef.current = tap;
   useEffect(() => {
+    // :focus-visible can't tell: Chrome turns it on for any focused control as soon as a key is pressed.
+    let mouseFocused: Element | null = null;
+    const onPointerDown = (e: PointerEvent) => {
+      mouseFocused = e.target instanceof Element ? e.target.closest(SPACE_PRESSES) : null;
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target !== mouseFocused) mouseFocused = null;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.target instanceof Element && e.target.closest(SPACE_HANDLED_BY)) return;
+      if (spaceBelongsTo(e.target, mouseFocused)) return;
+      // Also stops a mouse-focused button from being pressed again.
       e.preventDefault();
       tapRef.current();
     };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('focusin', onFocusIn);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const subdivision = (id: 'lSubdivision' | 'rSubdivision', side: string) => (
@@ -112,7 +135,7 @@ export function TempoPanel() {
         <span className="random-label" title={`The pedal's own Random Mode triggers, CC ${PARAMS.randomL.cc}–${PARAMS.randomBoth.cc}.`}>
           Random
         </span>
-        {RANDOM_BUTTONS.map(({ target, label }) => {
+        {RANDOM_TARGETS.map((target) => {
           const param = PARAMS[RANDOM_PARAMS[target]];
           return (
             <button
@@ -123,7 +146,7 @@ export function TempoPanel() {
               title={`${param.help} CC ${param.cc}.`}
               onClick={() => random(target)}
             >
-              {label}
+              {target === 'both' ? 'Both' : target}
             </button>
           );
         })}

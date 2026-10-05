@@ -3,10 +3,10 @@ import { controlChange, programChange, type MidiMessage } from '../midi/encode';
 import {
   DEFAULT_MIDI_CHANNEL,
   PARAMS,
-  RANDOM_PARAMS,
   clampToParam,
   isOn,
   paramByCc,
+  randomTargetOf,
   type PresetParamId,
   type RandomTarget,
 } from '../midi/map';
@@ -38,8 +38,7 @@ import { logSent, type SentMessage } from './monitor';
 import {
   INITIAL_SYNC_STATUS,
   NO_UNKNOWN_MODES,
-  nextSyncStatus,
-  nextUnknownModes,
+  nextSync,
   type SyncEvent,
   type SyncStatus,
   type UnknownModes,
@@ -133,8 +132,10 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       set({ sent: logSent(get().sent, { id: nextSentId++, at: Date.now() - startedAt, bytes }) });
     };
     const continuousThrottle = createThrottle(CONTINUOUS_SEND_MS, sendToOutput);
-    const syncEvent = (event: SyncEvent) =>
-      set({ syncStatus: nextSyncStatus(get().syncStatus, event), unknownModes: nextUnknownModes(get().unknownModes, event) });
+    const syncEvent = (event: SyncEvent) => {
+      const { status, unknownModes } = nextSync({ status: get().syncStatus, unknownModes: get().unknownModes }, event);
+      set({ syncStatus: status, unknownModes });
+    };
     const abandonSendAll = () => {
       sendAllRun++;
       set({ sendingAll: false });
@@ -239,11 +240,12 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
         // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
         const param = paramByCc(msg.cc);
+        const ctx = { midiChannel };
         if (param?.scope === 'preset') set({ working: { ...working, [param.id]: clampToParam(param, msg.value) } });
-        else if (param?.id === PARAMS.expression.id) set({ performance: { ...performance, expression: clampToParam(param, msg.value) } });
+        else if (param?.id === PARAMS.expression.id) set({ performance: applyExpression(performance, msg.value, ctx).performance });
         else if (param && param.id in performance) set({ performance: { ...performance, [param.id]: isOn(msg.value) } });
         sendToOutput(controlChange(midiChannel, msg.cc, msg.value));
-        const random = (Object.keys(RANDOM_PARAMS) as RandomTarget[]).find((t) => RANDOM_PARAMS[t] === param?.id);
+        const random = param && randomTargetOf(param.id);
         if (random) syncEvent({ random });
       },
       async sendAll() {
