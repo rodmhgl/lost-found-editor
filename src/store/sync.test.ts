@@ -16,6 +16,14 @@ describe('Sync Status', () => {
     expect(nextSyncStatus(status, 'reconnect')).toBe('possiblyStale');
   });
 
+  it.each(ALL)('becomes Possibly Stale after going Live from %s', (status) => {
+    expect(nextSyncStatus(status, 'live')).toBe('possiblyStale');
+  });
+
+  it.each(ALL)('becomes Possibly Stale after a Factory Reset from %s', (status) => {
+    expect(nextSyncStatus(status, 'factoryReset')).toBe('possiblyStale');
+  });
+
   it.each(ALL)('stays %s after a single edit', (status) => {
     expect(nextSyncStatus(status, 'edit')).toBe(status);
   });

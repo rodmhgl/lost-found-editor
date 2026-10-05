@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PARAMS, RANDOM_PARAMS, isOn, type RandomTarget } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
+import { SwitchButton } from '../SwitchButton';
 
 /** How long the Tap button flashes per tap. */
 const TAP_FLASH_MS = 120;
@@ -22,7 +23,7 @@ function spaceBelongsTo(target: EventTarget | null, mouseFocused: Element | null
   return !!control && control !== mouseFocused;
 }
 
-/** Tap tempo, per-Channel subdivisions, Ramping, Expression and the pedal's Random triggers (SPEC.md §3.6, §5.5). */
+/** Tap tempo, per-Channel subdivisions, Ramping, Clock Listen, Expression and the pedal's Random triggers (SPEC.md §3.6, §5.5). */
 export function TempoPanel() {
   const working = useEditorStore((s) => s.working);
   const ramping = useEditorStore((s) => s.performance.ramping);
@@ -109,16 +110,12 @@ export function TempoPanel() {
           {subdivision('rSubdivision', 'R')}
         </div>
       </div>
-      <button
-        type="button"
-        className="ramping-button"
-        aria-pressed={ramping}
-        title={PARAMS.ramping.help}
-        onClick={() => setRamping(!ramping)}
-      >
-        <span className="ramping-label">Ramping · CC {PARAMS.ramping.cc}</span>
-        <span className="ramping-state">{ramping ? 'On' : 'Off'}</span>
-      </button>
+      <SwitchButton param={PARAMS.ramping} on={ramping} onToggle={() => setRamping(!ramping)} />
+      <SwitchButton
+        param={PARAMS.clockListen}
+        on={isOn(working.clockListen)}
+        onToggle={() => setParam('clockListen', isOn(working.clockListen) ? PARAMS.clockListen.min : PARAMS.clockListen.max)}
+      />
       <label className="expression" title={`${PARAMS.expression.help} CC ${PARAMS.expression.cc}.`}>
         <span className="expression-label">Expression</span>
         <input

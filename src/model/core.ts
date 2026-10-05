@@ -1,6 +1,7 @@
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
 import {
   CHANNEL_PARAMS,
+  LIVE_PROGRAM,
   PARAMS,
   RANDOM_PARAMS,
   SAVE_TO_SLOT_CC,
@@ -78,6 +79,25 @@ export function encodeRecall(slot: number, ctx: CoreContext): MidiMessage {
 /** Stores the pedal's current state into Slot n. Send All first, so the pedal holds the Working State. */
 export function encodeStore(slot: number, ctx: CoreContext): MidiMessage {
   return controlChange(ctx.midiChannel, SAVE_TO_SLOT_CC, slot);
+}
+
+/** Dry Kill is a Global Setting: sent on its own, never in Send All or a Preset. */
+export function encodeDryKill(on: boolean, ctx: CoreContext): MidiMessage {
+  const param = PARAMS.dryKill;
+  return controlChange(ctx.midiChannel, param.cc, on ? param.max : param.min);
+}
+
+/** Factory Reset erases every Slot; any value fires it, so it sends 127. The UI confirms first. */
+export function encodeFactoryReset(ctx: CoreContext): MidiMessage {
+  return controlChange(ctx.midiChannel, PARAMS.factoryReset.cc, PARAMS.factoryReset.default);
+}
+
+/**
+ * Powered up holding both footswitches, the pedal adopts the MIDI channel of the first Program Change it
+ * receives (SPEC.md §4.7). PC 0 is Live, so it sets the MIDI channel without recalling a Slot.
+ */
+export function encodeMidiChannelSetup(midiChannel: number): MidiMessage {
+  return programChange(midiChannel, LIVE_PROGRAM);
 }
 
 /** Send All goes group by group in this order (SPEC.md §5.1). */

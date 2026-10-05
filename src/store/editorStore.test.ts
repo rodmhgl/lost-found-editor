@@ -305,6 +305,49 @@ describe('tempo and Performance Controls', () => {
   });
 });
 
+describe('Global Settings', () => {
+  it('Dry Kill sends CC 57 and stays out of the Working State', () => {
+    useEditorStore.getState().setDryKill(true);
+
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 57 = 127 → Dry Kill → on');
+    expect(useEditorStore.getState().dryKill).toBe(true);
+    expect(useEditorStore.getState().working).not.toHaveProperty('dryKill');
+  });
+
+  it('Slot recall leaves Dry Kill alone', () => {
+    useEditorStore.getState().setDryKill(true);
+    useEditorStore.getState().recallSlot(3);
+
+    expect(useEditorStore.getState().dryKill).toBe(true);
+  });
+
+  it('Raw MIDI to CC 57 updates Dry Kill', () => {
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 57, value: 1 });
+
+    expect(useEditorStore.getState().dryKill).toBe(true);
+  });
+
+  it('Factory Reset sends CC 56 and makes the Sync Status Possibly Stale', () => {
+    useEditorStore.setState({ syncStatus: 'inSync' });
+    useEditorStore.getState().factoryReset();
+
+    expect(loggedCcs(0)).toEqual(['56']);
+    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+  });
+
+  it('the MIDI channel wizard sends PC 0 on the chosen MIDI channel, then the editor uses it', () => {
+    useEditorStore.getState().pedalPoweredUpForMidiChannel();
+    useEditorStore.setState({ syncStatus: 'inSync' });
+
+    useEditorStore.getState().setPedalMidiChannel(7);
+
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 0 on MIDI channel 7 → MIDI channel set to 7');
+    expect(useEditorStore.getState()).toMatchObject({ midiChannel: 7, syncStatus: 'possiblyStale' });
+    useEditorStore.getState().setParam('mix', 10);
+    expect(virtualPedal.getSnapshot().state.mix).toBe(10);
+  });
+});
+
 describe('MIDI Monitor', () => {
   it('logs every outgoing message newest first, one row per CC while it repeats', async () => {
     const { setParam, recallSlot, clearSent } = useEditorStore.getState();
