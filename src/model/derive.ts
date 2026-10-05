@@ -46,6 +46,11 @@ export function deriveRouting(state: Pick<WorkingState, 'routing'>): Routing {
   return (values.find((v) => v.value === state.routing) ?? values.find((v) => v.value === PARAMS.routing.default)!).label;
 }
 
+/** Spill feeds the dry signal into the second effect, so it only acts in series (SPEC.md §3.4). */
+export function spillActive(state: Pick<WorkingState, 'routing' | 'spill'>): boolean {
+  return deriveRouting(state) !== 'L+R' && state.spill > 0;
+}
+
 /** What Blend sets: in series the second effect's level, in parallel the L/R balance (SPEC.md §3.3). */
 export function blendMeaning(state: Pick<WorkingState, 'routing'>): string {
   return { 'L→R': 'R level', 'L+R': 'L/R balance', 'R→L': 'L level' }[deriveRouting(state)];

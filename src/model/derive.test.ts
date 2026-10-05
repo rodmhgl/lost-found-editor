@@ -7,6 +7,7 @@ import {
   deriveMode,
   deriveRouting,
   deriveVariant,
+  spillActive,
   type Channel,
 } from './derive';
 import { EFFECTS } from './effects';
@@ -149,5 +150,16 @@ describe('Routing and Blend', () => {
     [3, 'L level'],
   ] as const)('with Routing at position %i, Blend sets the %s', (position, meaning) => {
     expect(blendMeaning({ ...defaultWorkingState(), routing: position })).toBe(meaning);
+  });
+});
+
+describe('spillActive', () => {
+  it.each([
+    [1, 1, true],
+    [3, 127, true],
+    [2, 127, false],
+    [1, 0, false],
+  ])('routing %i with Spill %i → %s (Spill applies in series only)', (routing, spill, active) => {
+    expect(spillActive({ ...defaultWorkingState(), routing, spill })).toBe(active);
   });
 });

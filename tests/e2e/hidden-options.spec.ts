@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+
+test('ALT is named after each Channel’s Effect and relabels when the Effect changes', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('region', { name: 'Editor' });
+  const hidden = page.getByRole('region', { name: 'Hidden Options' });
+  const log = page.getByRole('region', { name: 'Virtual Pedal' }).getByRole('log');
+  const lAlt = hidden.getByRole('slider', { name: 'L Alt' });
+
+  // Modify at noon: no Effect, so ALT has no meaning yet.
+  await expect(hidden.getByText('L Alt', { exact: true })).toBeVisible();
+
+  const modify = editor.getByRole('slider', { name: 'L Modify' });
+  await modify.focus();
+  for (let i = 0; i < 10; i++) await modify.press('ArrowDown');
+  await expect(hidden.getByText('L Alt · Diffusion')).toBeVisible();
+
+  await editor.getByRole('switch', { name: 'L Swap' }).click();
+  await expect(hidden.getByText('L Alt · Stability')).toBeVisible();
+
+  await lAlt.press('ArrowUp');
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 24 = 65 → L Alt');
+});
+
+test('Spread sends CC 32 positions and EQ double-click resets to noon', async ({ page }) => {
+  await page.goto('/');
+  const hidden = page.getByRole('region', { name: 'Hidden Options' });
+  const log = page.getByRole('region', { name: 'Virtual Pedal' }).getByRole('log');
+
+  await hidden.getByRole('group', { name: 'Spread' }).getByRole('radio', { name: 'R only' }).check();
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 32 = 3 → Spread');
+
+  const eq = hidden.getByRole('slider', { name: 'L EQ' });
+  for (let i = 0; i < 5; i++) await eq.press('ArrowDown');
+  await expect(eq).toHaveAttribute('aria-valuenow', '59');
+  await eq.dblclick();
+  await expect(eq).toHaveAttribute('aria-valuenow', '64');
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 27 = 64 → L EQ');
+});
+
+test('the routing diagram shows Spill only in series', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('region', { name: 'Editor' });
+  const hidden = page.getByRole('region', { name: 'Hidden Options' });
+  const diagram = editor.getByRole('img', { name: /^Routing:/ });
+
+  await expect(diagram).toHaveAccessibleName('Routing: L→R (series)');
+  await hidden.getByRole('slider', { name: 'Spill' }).press('ArrowUp');
+  await expect(diagram).toHaveAccessibleName('Routing: L→R (series), Spill on');
+
+  await editor.getByRole('group', { name: 'Routing' }).getByRole('radio', { name: 'L+R' }).check();
+  await expect(diagram).toHaveAccessibleName('Routing: L+R (parallel)');
+});

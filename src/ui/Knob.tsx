@@ -42,8 +42,8 @@ export function Knob({ param, value, onChange, caption, readout, bipolar }: Prop
     change(value + step);
   };
 
-  const fraction = (value - param.min) / (param.max - param.min);
-  const angle = -SWEEP_DEG / 2 + fraction * SWEEP_DEG;
+  const angleOf = (v: number) => -SWEEP_DEG / 2 + ((v - param.min) / (param.max - param.min)) * SWEEP_DEG;
+  const angle = angleOf(value);
 
   return (
     <div className="knob">
@@ -61,10 +61,14 @@ export function Knob({ param, value, onChange, caption, readout, bipolar }: Prop
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onDoubleClick={() => change(param.detent ?? param.default)}
         onKeyDown={onKeyDown}
       >
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
           <circle r="40" className="knob-body" />
+          {param.detent !== undefined && !bipolar && (
+            <line y1="-42" y2="-49" className="knob-noon" transform={`rotate(${angleOf(param.detent)})`} />
+          )}
           {bipolar && (
             <>
               <line y1="-42" y2="-49" className="knob-noon" />

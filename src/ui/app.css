@@ -18,7 +18,7 @@ body {
 .app {
   display: grid;
   grid-template-columns: 1fr 22rem;
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: auto auto auto auto 1fr auto;
   gap: 1rem;
   padding: 1rem;
   min-height: 100vh;
@@ -204,6 +204,7 @@ body {
   align-items: center;
   gap: 0.2rem;
   font-size: 0.85rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -238,6 +239,24 @@ body {
   gap: 0.75rem;
 }
 
+.hidden-options {
+  grid-column: 1;
+  padding: 0.6rem 1rem;
+}
+
+/* Beside both the Editor and the Hidden Options. */
+.virtual-pedal {
+  grid-column: 2;
+  grid-row: 4 / span 2;
+}
+
+.hidden-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 8rem));
+  justify-content: center;
+  gap: 0.75rem 1.5rem;
+}
+
 .routing-diagram {
   display: block;
   width: 7.5rem;
@@ -259,6 +278,16 @@ body {
   fill: var(--text);
   font-size: 10px;
   text-anchor: middle;
+}
+
+.routing-spill {
+  stroke: var(--accent);
+  stroke-dasharray: 3 2;
+}
+
+.routing-spill-label {
+  fill: var(--accent);
+  font-size: 7px;
 }
 
 .footswitches {

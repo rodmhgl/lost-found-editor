@@ -1,8 +1,9 @@
 import { PARAMS } from '../midi/map';
-import { blendMeaning, deriveRouting } from '../model/derive';
+import { blendMeaning, deriveRouting, spillActive } from '../model/derive';
 import { useEditorStore, virtualPedal } from '../store/editorStore';
 import { ConnectionBar } from './ConnectionBar';
 import { ChannelPanel } from './panels/ChannelPanel';
+import { HiddenOptionsPanel } from './panels/HiddenOptionsPanel';
 import { Knob } from './Knob';
 import { RawMidiPanel } from './RawMidiPanel';
 import { RoutingDiagram } from './RoutingDiagram';
@@ -35,12 +36,13 @@ export function App() {
             param={PARAMS.routing}
             value={working.routing}
             named
-            caption={<RoutingDiagram routing={deriveRouting(working)} />}
+            caption={<RoutingDiagram routing={deriveRouting(working)} spill={spillActive(working)} />}
             onChange={(v) => setParam('routing', v)}
           />
         </div>
         <ChannelPanel channel="R" {...channelProps} />
       </section>
+      <HiddenOptionsPanel state={working} setParam={setParam} />
       <VirtualPedalView pedal={virtualPedal} />
       <footer className="affiliation-notice">
         Unofficial, free and open-source editor for the Lost + Found pedal. Not affiliated with or
