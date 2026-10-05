@@ -1645,3 +1645,102 @@ button:disabled {
   color: var(--paper);
   outline: 2px solid var(--accent);
 }
+
+/* ── Library tab ────────────────────────────────────────────────────── */
+
+.working-state-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 13px var(--font-sans);
+  white-space: nowrap;
+}
+
+.library-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modified-marker {
+  color: var(--accent);
+}
+
+.library-folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.library-note,
+.library-error {
+  margin: 0;
+  font: 500 11px var(--font-mono);
+  color: var(--warning);
+}
+
+.library-problems {
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.library-problems ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.preset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--row-rule);
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.preset-row.is-active {
+  background: var(--inset);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.preset-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  text-align: left;
+  font: 600 13px var(--font-sans);
+}
+
+.preset-empty {
+  padding: 10px 4px;
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.name-form {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.name-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}

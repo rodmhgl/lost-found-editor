@@ -24,6 +24,10 @@ describe('Sync Status', () => {
     expect(nextSyncStatus(status, 'factoryReset')).toBe('possiblyStale');
   });
 
+  it.each(ALL)('becomes Possibly Stale when a whole Working State is loaded, until it is sent, from %s', (status) => {
+    expect(nextSyncStatus(status, 'loaded')).toBe('possiblyStale');
+  });
+
   it.each(ALL)('stays %s after a single edit', (status) => {
     expect(nextSyncStatus(status, 'edit')).toBe(status);
   });
