@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { PresetParamId } from '../midi/map';
 import { parsePreset, presetName, serializePreset, type Preset } from '../model/schema';
+import { isChangedSinceStored, slotName, type SlotMap, type SlotMapEntry } from '../model/slotMap';
 import { defaultWorkingState, type WorkingState } from '../model/state';
 import { useEditorStore, type createEditorStore } from './editorStore';
 
@@ -73,6 +74,21 @@ type LibraryStore = {
    * first (SPEC.md §5.6).
    */
   deletePreset(id: string): Promise<void>;
+  /**
+   * Stores the Working State in a Slot (Send All, then CC 111), linked to its Preset if it has one. The UI confirms
+   * first. Resolves like the editor's `storeSlot`.
+   */
+  storeSlot(slot: number): Promise<boolean>;
+  /**
+   * Recalls a Slot. One the Slot Map knows makes the Working State its snapshot, belonging to its Preset if still
+   * here; if that Preset has changed since, the Working State shows as modified from it.
+   */
+  recallSlot(slot: number): void;
+  /**
+   * Stores a Slot's linked Preset again, as it is now; the Preset becomes the Working State. One click: the UI
+   * confirms only when that would discard unsaved edits.
+   */
+  reStoreSlot(slot: number): Promise<boolean>;
 };
 
 type EditorStoreApi = ReturnType<typeof createEditorStore>;
@@ -220,6 +236,25 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
         set({ presets: get().presets.filter((p) => p !== old) });
         if (get().source.presetId === id) set({ source: { ...get().source, presetId: null } });
       },
+      storeSlot(slot) {
+        const { presetId, name } = get().source;
+        return editor.getState().storeSlot(slot, { presetId, name });
+      },
+      recallSlot(slot) {
+        editor.getState().recallSlot(slot);
+        const info = slotInfo(editor.getState().slotMap, get().presets, slot);
+        if (!info) return;
+        // Compared against the Preset as it is now, so Save can't quietly put back the older snapshot.
+        const params = info.preset?.params ?? info.entry.snapshot;
+        set({ source: { presetId: info.preset?.id ?? null, name: info.name, params } });
+      },
+      async reStoreSlot(slot) {
+        const presetId = editor.getState().slotMap[slot]?.presetId;
+        if (!presetId) throw new Error('That Slot has no Preset to re-store');
+        const { preset } = entry(presetId);
+        set({ source: sourceOf(preset) });
+        return editor.getState().storeSlot(slot, { presetId, name: preset.name }, preset.params);
+      },
     };
   });
 }
@@ -269,4 +304,22 @@ export const useLibraryStore = createLibraryStore(useEditorStore, {
 export function useWorkingStateModified(): boolean {
   const source = useLibraryStore((s) => s.source);
   return useEditorStore((s) => isModified(s.working, source));
+}
+
+/** What the Slot Map says a Slot holds, named and checked against its linked Preset. */
+export type SlotInfo = {
+  entry: SlotMapEntry;
+  name: string;
+  /** The linked Preset, while it is still in the Library. */
+  preset: Preset | undefined;
+  /** The linked Preset's params have changed since the Slot was stored: offer a re-store. */
+  changed: boolean;
+};
+
+/** The Slot Map entry for `slot` with its Library details; undefined for a Slot the editor knows nothing about. */
+export function slotInfo(slotMap: SlotMap, presets: LibraryEntry[], slot: number): SlotInfo | undefined {
+  const entry = slotMap[slot];
+  if (!entry) return undefined;
+  const preset = presets.find((p) => p.preset.id === entry.presetId)?.preset;
+  return { entry, name: slotName(entry, preset), preset, changed: isChangedSinceStored(entry, preset) };
 }

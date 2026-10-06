@@ -407,7 +407,7 @@ type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
 type GlobalSettings = { midiChannel: number; dryKill: boolean; /* + editor settings */ };
 type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
 type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
-type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; writtenAt: string };
+type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; name: string; writtenAt: string };  // name: as stored, kept after Preset deletion
 
 deriveMode(channel: 'L'|'R', state): 1..6
 deriveVariant(modify): 'A' | 'B' | 'none'
@@ -415,7 +415,7 @@ deriveEffect(channel, state): EffectId | null
 ```
 
 - `encode(state) → MidiMessage[]` and `diff(prev, next) → MidiMessage[]` are pure functions with unit tests.
-- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`. Replacing the whole Working State (recalling a Preset, New) goes through `loadWorking`, which sends it with Send All.
+- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`. Replacing the whole Working State (recalling a Preset, New) goes through `loadWorking`, which sends it with Send All. Recalling a Slot the Slot Map knows also replaces it, with its snapshot, but sends only PC n: the pedal already holds that state.
 
 ---
 

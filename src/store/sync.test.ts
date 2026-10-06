@@ -32,8 +32,12 @@ describe('Sync Status', () => {
     expect(nextSyncStatus(status, 'edit')).toBe(status);
   });
 
-  it.each(ALL)('becomes Unknown after recalling a Slot from %s, as no Slot Map knows it yet', (status) => {
-    expect(nextSyncStatus(status, 'recall')).toBe('unknown');
+  it.each(ALL)('becomes In Sync after recalling a Slot the Slot Map knows from %s', (status) => {
+    expect(nextSyncStatus(status, 'recallKnown')).toBe('inSync');
+  });
+
+  it.each(ALL)('becomes Unknown after recalling a Slot the Slot Map doesn’t know from %s', (status) => {
+    expect(nextSyncStatus(status, 'recallUnknown')).toBe('unknown');
   });
 
   it.each(ALL)('becomes Unknown after a pedal Random trigger from %s', (status) => {
@@ -58,15 +62,18 @@ describe('Channels whose Mode is unknown', () => {
     expect(nextSync(unknown(true, false), { random: 'R' })).toEqual(unknown(true, true));
   });
 
-  it('marks both after recalling a Slot no Slot Map knows', () => {
-    expect(nextSync(unknown(true, false), 'recall')).toEqual(unknown(true, true));
+  it('marks both after recalling a Slot the Slot Map doesn’t know', () => {
+    expect(nextSync(unknown(true, false), 'recallUnknown')).toEqual(unknown(true, true));
   });
 
   it('keeps them through single edits', () => {
     expect(nextSync(unknown(true, false), 'edit')).toEqual(unknown(true, false));
   });
 
-  it.each(['sendAll', 'reconnect'] as const)('clears them on %s, as the Sync Status leaves Unknown', (event) => {
-    expect(nextSync(unknown(true, true), event).unknownModes).toEqual(NO_UNKNOWN_MODES);
-  });
+  it.each(['sendAll', 'reconnect', 'recallKnown'] as const)(
+    'clears them on %s, as the Sync Status leaves Unknown',
+    (event) => {
+      expect(nextSync(unknown(true, true), event).unknownModes).toEqual(NO_UNKNOWN_MODES);
+    },
+  );
 });

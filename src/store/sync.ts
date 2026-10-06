@@ -13,7 +13,10 @@ export type SyncEvent =
   | 'live'
   | 'factoryReset'
   | 'edit'
-  | 'recall'
+  /** A Slot recalled whose Slot Map entry the Working State now is. */
+  | 'recallKnown'
+  /** A Slot recalled that the Slot Map has no entry for. */
+  | 'recallUnknown'
   /** A whole new Working State (a recalled Preset, or New): the pedal lags behind it until Send All finishes. */
   | 'loaded'
   | { random: RandomTarget };
@@ -37,6 +40,8 @@ export function nextSyncStatus(status: SyncStatus, event: SyncEvent): SyncStatus
   if (typeof event === 'object') return 'unknown';
   switch (event) {
     case 'sendAll':
+    // The Slot holds what the editor last stored there, and the Working State is now that snapshot.
+    case 'recallKnown':
       return 'inSync';
     case 'reconnect':
     // Live follows the physical knobs, a Factory Reset puts back defaults, and a newly loaded Working State
@@ -48,8 +53,7 @@ export function nextSyncStatus(status: SyncStatus, event: SyncEvent): SyncStatus
     case 'edit':
       // A single edit only fixes one control, so it can never earn trust it didn't have.
       return status;
-    case 'recall':
-      // There is no Slot Map yet, so the editor never knows what a recalled Slot holds (#15 refines this).
+    case 'recallUnknown':
       return 'unknown';
   }
 }
@@ -69,5 +73,5 @@ export function nextSync(sync: SyncState, event: SyncEvent): SyncState {
     return { status, unknownModes: { L: sync.unknownModes.L || random !== 'R', R: sync.unknownModes.R || random !== 'L' } };
   }
   // An unknown recall hides both Modes; an edit fixes one control, not a Mode.
-  return { status, unknownModes: event === 'recall' ? { L: true, R: true } : sync.unknownModes };
+  return { status, unknownModes: event === 'recallUnknown' ? { L: true, R: true } : sync.unknownModes };
 }

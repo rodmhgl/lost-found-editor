@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLOTS, isToggleSlot, slotNumber, slotReach } from './slots';
+import { SLOTS, isSlot, isToggleSlot, slotNumber, slotReach } from './slots';
 
 describe('Slots', () => {
   it('has 122 Slots, of which 1–4 are Toggle Slots', () => {
@@ -15,6 +15,10 @@ describe('Slots', () => {
       'Toggle Right (Bank)',
       'MIDI only',
     ]);
+  });
+
+  it('numbers Slots 1–122 only', () => {
+    expect([0, 1, 122, 123].map(isSlot)).toEqual([false, true, true, false]);
   });
 
   it('pads Slot numbers to two digits', () => {

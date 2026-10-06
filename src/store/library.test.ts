@@ -333,3 +333,111 @@ describe('Delete', () => {
     expect(await library.getState().save()).toBe(false);
   });
 });
+
+describe('Slots', () => {
+  it('stores the Working State linked to the Preset it came from', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+
+    expect(await library.getState().storeSlot(9)).toBe(true);
+
+    expect(editor.getState().slotMap[9]).toMatchObject({
+      presetId: shimmer.id,
+      name: 'Shimmer Tape',
+      snapshot: shimmer.params,
+    });
+  });
+
+  it('stores an Untitled Working State with no link', async () => {
+    await setup(memoryFolder().folder);
+
+    await library.getState().storeSlot(9);
+
+    expect(editor.getState().slotMap[9]).toMatchObject({ name: 'Untitled' });
+    expect(editor.getState().slotMap[9]).not.toHaveProperty('presetId');
+  });
+
+  it('recalling a known Slot makes the Working State belong to its Preset, unmodified', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    await library.getState().newWorkingState();
+
+    library.getState().recallSlot(9);
+
+    expect(library.getState().source).toEqual({ presetId: shimmer.id, name: 'Shimmer Tape', params: shimmer.params });
+    expect(isModified(editor.getState().working, library.getState().source)).toBe(false);
+    expect(editor.getState().syncStatus).toBe('inSync');
+  });
+
+  it('recalling a Slot whose Preset has changed since shows the Working State as modified from it', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    editor.getState().setParam('mix', 99);
+    await library.getState().save();
+
+    library.getState().recallSlot(9);
+
+    expect(editor.getState().working.mix).toBe(20);
+    expect(library.getState().source).toMatchObject({ presetId: shimmer.id, params: { mix: 99 } });
+    expect(isModified(editor.getState().working, library.getState().source)).toBe(true);
+  });
+
+  it('recalling an unknown Slot leaves the Working State and its Preset alone', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    const source = library.getState().source;
+
+    library.getState().recallSlot(9);
+
+    expect(library.getState().source).toBe(source);
+    expect(editor.getState().syncStatus).toBe('unknown');
+  });
+
+  it('a stored Slot outlives its Preset, keeping the name it was stored with', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    await library.getState().deletePreset(shimmer.id);
+    await library.getState().newWorkingState();
+
+    library.getState().recallSlot(9);
+
+    expect(editor.getState().working.mix).toBe(20);
+    expect(editor.getState().syncStatus).toBe('inSync');
+    expect(library.getState().source).toMatchObject({ presetId: null, name: 'Shimmer Tape' });
+  });
+
+  it('re-stores a Slot whose Preset changed since: the Preset becomes the Working State and the snapshot', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    editor.getState().setParam('mix', 99);
+    await library.getState().save();
+    await library.getState().newWorkingState();
+
+    expect(await library.getState().reStoreSlot(9)).toBe(true);
+
+    expect(editor.getState().working.mix).toBe(99);
+    expect(editor.getState().slotMap[9]?.snapshot.mix).toBe(99);
+    expect(library.getState().source).toMatchObject({ presetId: shimmer.id, name: 'Shimmer Tape' });
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 111 = 9 → stored in Slot 9');
+  });
+
+  it('can’t re-store a Slot whose Preset is gone', async () => {
+    const shimmer = preset('Shimmer Tape');
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    await library.getState().deletePreset(shimmer.id);
+
+    await expect(library.getState().reStoreSlot(9)).rejects.toThrow('That Preset is no longer in the Library');
+  });
+});

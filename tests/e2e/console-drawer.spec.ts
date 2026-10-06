@@ -68,16 +68,16 @@ test('recalling a Slot sends PC n; storing asks first, then sends everything and
   const syncStatus = page.getByRole('banner').getByLabel('Sync Status');
 
   await page.getByRole('navigation', { name: 'Slots' }).getByRole('button', { name: /^Recall Slot 5 ·/ }).click();
-  await expect(log.getByRole('listitem').last()).toHaveText('PC 5 → recall Slot 5');
+  await expect(log.getByRole('listitem').last()).toHaveText('PC 5 → recall Slot 5 → empty, nothing changes');
   await expect(syncStatus).toHaveText('Unknown');
   await expect(page.getByRole('region', { name: /^LEFT ·/ }).getByText(/Mode: unknown/)).toBeVisible();
 
   const store = page.getByRole('button', { name: 'Store to 05' });
   await store.click();
-  await expect(log.getByRole('listitem').last()).toHaveText('PC 5 → recall Slot 5');
+  await expect(log.getByRole('listitem').last()).toHaveText('PC 5 → recall Slot 5 → empty, nothing changes');
   await page.getByRole('button', { name: /Overwrite Slot 05\?/ }).click();
 
-  await expect(log.getByRole('listitem').last()).toHaveText('CC 111 = 5 → (not in MIDI map)');
+  await expect(log.getByRole('listitem').last()).toHaveText('CC 111 = 5 → stored in Slot 5');
   await expect(syncStatus).toHaveText('In Sync');
 });
 
@@ -93,7 +93,7 @@ test('the Slots tab selects a Slot without recalling it', async ({ page }) => {
   await expect(log.getByRole('listitem')).toHaveCount(0);
 
   await drawer.getByRole('button', { name: 'Recall · PC 2' }).click();
-  await expect(log.getByRole('listitem').last()).toHaveText('PC 2 → recall Slot 2');
+  await expect(log.getByRole('listitem').last()).toHaveText('PC 2 → recall Slot 2 → factory preset (not simulated), nothing changes');
 });
 
 test('Tap, subdivisions, Ramping and dips send their CCs', async ({ page }) => {
