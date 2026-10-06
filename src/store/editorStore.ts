@@ -37,6 +37,7 @@ import {
   type PerformanceState,
   type WorkingState,
 } from '../model/state';
+import * as history from './history';
 import { logSent, type SentMessage } from './monitor';
 import {
   INITIAL_SYNC_STATUS,
@@ -85,7 +86,17 @@ type EditorStore = {
   /** The Slot the Slot controls act on, 1–122. */
   selectedSlot: number;
   tapTempo: TapState;
-  setParam(id: PresetParamId, value: number): void;
+  history: history.History;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Edits a Working State control and sends it. Undoable unless `undoable: false`. */
+  setParam(id: PresetParamId, value: number, options?: { undoable?: boolean }): void;
+  /** Starts a knob drag: every edit until `endGesture` undoes as one step. */
+  beginGesture(): void;
+  endGesture(): void;
+  /** Steps the Working State back one edit (or knob drag) and sends what changed. */
+  undo(): void;
+  redo(): void;
   /**
    * Replaces the whole Working State (a recalled Preset, or New) and sends it with Send All. The Sync Status is
    * Possibly Stale until that finishes, and stays so with no output connected. Resolves like `sendAll`.
@@ -162,6 +173,29 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       const { status, unknownModes } = nextSync({ status: get().syncStatus, unknownModes: get().unknownModes }, event);
       set({ syncStatus: status, unknownModes });
     };
+    const setHistory = (h: history.History) =>
+      set({ history: h, canUndo: history.canUndo(h), canRedo: history.canRedo(h) });
+    /** Sets Working State controls and sends them; continuous ones throttled like a knob. */
+    const applyParams = (values: Partial<WorkingState>) => {
+      let { working } = get();
+      const messages: [PresetParamId, MidiMessage][] = [];
+      for (const [id, value] of Object.entries(values) as [PresetParamId, number][]) {
+        const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel: get().midiChannel });
+        working = result.state;
+        result.messages.forEach((m) => messages.push([id, m]));
+      }
+      set({ working });
+      syncEvent('edit');
+      for (const [id, m] of messages) {
+        if (PARAMS[id].kind === 'continuous') continuousThrottle.send(id, m);
+        else sendToOutput(m);
+      }
+    };
+    const applyHistoryMove = (step: history.HistoryMove | null) => {
+      if (!step) return;
+      setHistory(step.history);
+      applyParams(step.values);
+    };
     const abandonSendAll = () => {
       sendAllRun++;
       set({ sendingAll: false });
@@ -212,16 +246,30 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       sent: [],
       selectedSlot: 1,
       tapTempo: INITIAL_TAP_STATE,
-      setParam(id, value) {
-        const { working, midiChannel } = get();
-        const result = applyAction(working, { type: 'setParam', id, value }, { midiChannel });
-        set({ working: result.state });
-        syncEvent('edit');
-        const throttled = PARAMS[id].kind === 'continuous';
-        result.messages.forEach((m) => (throttled ? continuousThrottle.send(id, m) : sendToOutput(m)));
+      history: history.EMPTY_HISTORY,
+      canUndo: false,
+      canRedo: false,
+      setParam(id, value, { undoable = true } = {}) {
+        const before = get().working[id];
+        applyParams({ [id]: value });
+        if (undoable) setHistory(history.record(get().history, id, before, get().working[id]));
+      },
+      beginGesture() {
+        setHistory(history.beginGesture(get().history));
+      },
+      endGesture() {
+        setHistory(history.endGesture(get().history));
+      },
+      undo() {
+        applyHistoryMove(history.undo(get().history));
+      },
+      redo() {
+        applyHistoryMove(history.redo(get().history));
       },
       loadWorking(working) {
+        // Recalling a Preset or New is a Library operation, not undoable; earlier steps belong to another state.
         set({ working });
+        setHistory(history.EMPTY_HISTORY);
         // Until Send All finishes, or if it can't run, the pedal still holds some of the old Working State.
         syncEvent('loaded');
         if (get().isOutputConnected()) return get().sendAll();
@@ -335,9 +383,9 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
       },
       async test() {
         const { setParam } = get();
-        setParam('rFootswitch', 127);
+        setParam('rFootswitch', 127, { undoable: false });
         await sleep(TEST_HOLD_MS);
-        setParam('rFootswitch', 0);
+        setParam('rFootswitch', 0, { undoable: false });
       },
       connectWebMidi() {
         webMidiRequest ??= requestAndListen();
