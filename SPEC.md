@@ -97,6 +97,7 @@ Because MODIFY selects the Variant, its label shows both parts, e.g. "B · Decay
 - EQ L / EQ R: CCW is darker, CW is brighter, noon is flat.
 - Wet Volume: noon is unity. Saved per Preset.
 - Spread: L only / Both / R only.
+- Resonator Type (firmware 2.0+): voicing of the 5B Sympathetic Resonator. Hybrid / Clean / Clipped. Clean (middle) is the original compressed voicing; Clipped soft-clips (saturates) the resonators; Hybrid sits between the two. On the pedal: hold both footswitches and move the 4/5/6 toggle.
 - **Dry Kill** is global, not per Preset.
 
 ### 3.5 Dip switches
@@ -163,6 +164,9 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | Routing | 22 | L→R (series) | L+R (parallel) | R→L (series) |
 | R Mode toggle | 23 | Mode 4 (or 1 with R Swap) | Mode 5 (or 2) | Mode 6 (or 3) |
 | Spread | 32 | L only | Both | R only |
+| Resonator Type | 33 | Hybrid | Clean | Clipped |
+
+CC 33 is in the v2.0 MIDI manual (firmware 2.0); the copy in this repo predates it. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). Unverified; hardware check #16.
 
 ### 4.4 Footswitches
 
