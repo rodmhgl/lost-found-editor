@@ -76,6 +76,11 @@ export function encodeRecall(slot: number, ctx: CoreContext): MidiMessage {
   return programChange(ctx.midiChannel, slot);
 }
 
+/** PC 0: the pedal goes Live, following its physical knobs and toggles at once (hardware check #15). */
+export function encodeLive(ctx: CoreContext): MidiMessage {
+  return programChange(ctx.midiChannel, LIVE_PROGRAM);
+}
+
 /** Stores the pedal's current state into Slot n. Send All first, so the pedal holds the Working State. */
 export function encodeStore(slot: number, ctx: CoreContext): MidiMessage {
   return controlChange(ctx.midiChannel, SAVE_TO_SLOT_CC, slot);

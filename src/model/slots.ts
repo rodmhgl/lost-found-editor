@@ -11,6 +11,11 @@ const TOGGLE_SLOTS: Record<number, { name: string; short: string }> = {
 
 export const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
 
+/** Whether `n` numbers a Slot (1–122): PC 0 is Live, and higher values reach no Slot. */
+export function isSlot(n: number): boolean {
+  return n >= 1 && n <= SLOT_COUNT;
+}
+
 export function isToggleSlot(slot: number): boolean {
   return slot in TOGGLE_SLOTS;
 }

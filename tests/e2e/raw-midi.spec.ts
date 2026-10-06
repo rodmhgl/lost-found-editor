@@ -20,7 +20,7 @@ test('Raw MIDI sends a CC and a Program Change exactly as typed', async ({ page 
   const pc = page.getByRole('form', { name: 'Send Program Change' });
   await pc.getByLabel('Program').fill('3');
   await pc.getByRole('button', { name: 'Send PC' }).click();
-  await expect(log.getByRole('listitem').last()).toHaveText('PC 3 → recall Slot 3');
+  await expect(log.getByRole('listitem').last()).toHaveText('PC 3 → recall Slot 3 → factory preset (not simulated), nothing changes');
 });
 
 test('Raw MIDI refuses Factory Reset unless explicitly allowed', async ({ page }) => {

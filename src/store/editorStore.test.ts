@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PARAMS } from '../midi/map';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import { sendAllOrder } from '../model/core';
+import type { SlotOrigin } from '../model/slotMap';
 import { createEditorStore } from './editorStore';
 
 let virtualPedal: VirtualPedal;
@@ -30,10 +31,12 @@ function loggedCcs(from: number) {
     .map((e) => e.text.match(/^CC (\d+)/)?.[1]);
 }
 
+const NOW = '2026-10-05T12:00:00.000Z';
+
 beforeEach(() => {
   vi.useFakeTimers();
   virtualPedal = createVirtualPedal();
-  useEditorStore = createEditorStore(virtualPedal);
+  useEditorStore = createEditorStore(virtualPedal, { now: () => NOW });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -201,37 +204,125 @@ describe('continuous sends', () => {
 });
 
 describe('Slots', () => {
-  it('recalls a Slot with PC n and, with no Slot Map yet, makes the Sync Status Unknown', () => {
+  const shimmer = { presetId: 'shimmer', name: 'Shimmer Tape' };
+
+  /** Stores the Working State in a Slot and waits for its Send All. */
+  async function store(slot: number, origin: SlotOrigin = shimmer) {
+    const done = useEditorStore.getState().storeSlot(slot, origin);
+    await vi.runAllTimersAsync();
+    return done;
+  }
+
+  it('recalls a Slot the Slot Map doesn’t know with PC n, making the Sync Status Unknown', () => {
     const { recallSlot } = useEditorStore.getState();
+    const working = useEditorStore.getState().working;
 
     recallSlot(7);
 
-    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 7 → recall Slot 7');
-    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 7, syncStatus: 'unknown' });
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 7 → recall Slot 7 → empty, nothing changes');
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 7, syncStatus: 'unknown', working });
+    expect(useEditorStore.getState().unknownModes).toEqual({ L: true, R: true });
   });
 
   it('stores by sending everything first, then CC 111 = Slot number', async () => {
-    const { storeSlot } = useEditorStore.getState();
-
-    const done = storeSlot(9);
-    await vi.runAllTimersAsync();
-    await done;
+    expect(await store(9)).toBe(true);
 
     const texts = virtualPedal.getSnapshot().log.map((e) => e.text);
     expect(texts).toHaveLength(sendAllOrder().length + 1);
-    expect(texts.at(-1)).toBe('CC 111 = 9 → (not in MIDI map)');
+    expect(texts.at(-1)).toBe('CC 111 = 9 → stored in Slot 9');
     expect(useEditorStore.getState().syncStatus).toBe('inSync');
   });
 
-  it('does not store when its Send All is abandoned', async () => {
-    const { storeSlot, sendAll } = useEditorStore.getState();
+  it('records what it stored in the Slot Map, with its source Preset and when', async () => {
+    useEditorStore.getState().setParam('mix', 90);
 
-    const done = storeSlot(9);
-    void sendAll();
+    await store(9);
+
+    expect(useEditorStore.getState().slotMap[9]).toEqual({
+      slot: 9,
+      snapshot: useEditorStore.getState().working,
+      presetId: 'shimmer',
+      name: 'Shimmer Tape',
+      writtenAt: NOW,
+    });
+  });
+
+  it('records a store with no source Preset under the Working State’s name only', async () => {
+    await store(9, { presetId: null, name: 'Untitled' });
+
+    expect(useEditorStore.getState().slotMap[9]).not.toHaveProperty('presetId');
+    expect(useEditorStore.getState().slotMap[9]?.name).toBe('Untitled');
+  });
+
+  it('can store a given Working State instead, which becomes the Working State', async () => {
+    const working = { ...useEditorStore.getState().working, blend: 20 };
+
+    const done = useEditorStore.getState().storeSlot(9, shimmer, working);
     await vi.runAllTimersAsync();
     await done;
 
+    expect(useEditorStore.getState().working).toEqual(working);
+    expect(useEditorStore.getState().slotMap[9]?.snapshot).toEqual(working);
+    expect(virtualPedal.getSnapshot().state.blend).toBe(20);
+    expect(loggedCcs(0).filter((cc) => cc === '111')).toHaveLength(1);
+  });
+
+  it('does not store, or record a store, when its Send All is abandoned', async () => {
+    const done = useEditorStore.getState().storeSlot(9, shimmer);
+    void useEditorStore.getState().sendAll();
+    await vi.runAllTimersAsync();
+
+    expect(await done).toBe(false);
     expect(loggedCcs(0)).not.toContain('111');
+    expect(useEditorStore.getState().slotMap).toEqual({});
+  });
+
+  it('recalling a Slot the Slot Map knows makes its snapshot the Working State, In Sync', async () => {
+    useEditorStore.getState().setParam('mix', 90);
+    await store(9);
+    useEditorStore.getState().setParam('mix', 10);
+    useEditorStore.getState().random('L');
+
+    useEditorStore.getState().recallSlot(9);
+
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 9, syncStatus: 'inSync' });
+    expect(useEditorStore.getState().unknownModes).toEqual({ L: false, R: false });
+    expect(useEditorStore.getState().working.mix).toBe(90);
+    // The Virtual Pedal recalls the same thing on its own.
+    expect(virtualPedal.getSnapshot().state.mix).toBe(90);
+  });
+
+  it('Live sends PC 0 and makes the Sync Status Possibly Stale', () => {
+    useEditorStore.setState({ syncStatus: 'inSync' });
+
+    useEditorStore.getState().goLive();
+
+    expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 0]);
+    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+  });
+
+  it('Factory Reset empties the Slot Map', async () => {
+    await store(9);
+
+    useEditorStore.getState().factoryReset();
+
+    expect(useEditorStore.getState().slotMap).toEqual({});
+  });
+
+  it('Raw MIDI Factory Reset empties the Slot Map too', async () => {
+    await store(9);
+
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: PARAMS.factoryReset.cc, value: 127 });
+
+    expect(useEditorStore.getState().slotMap).toEqual({});
+  });
+
+  it('forgets a Slot stored with Raw MIDI, as the editor can’t know what the pedal held', async () => {
+    await store(9);
+
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 111, value: 9 });
+
+    expect(useEditorStore.getState().slotMap).toEqual({});
   });
 });
 
@@ -444,6 +535,14 @@ describe('undo/redo', () => {
     useEditorStore.getState().recallSlot(3);
     expect(useEditorStore.getState().canUndo).toBe(false);
     expect(useEditorStore.getState().canRedo).toBe(false);
+  });
+
+  it('starts afresh on going Live', () => {
+    useEditorStore.getState().setParam('mix', 100);
+
+    useEditorStore.getState().goLive();
+
+    expect(useEditorStore.getState().canUndo).toBe(false);
   });
 
   it('keeps the history through Random triggers and Factory Reset', async () => {

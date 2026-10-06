@@ -123,13 +123,60 @@ describe('Virtual Pedal: Channel Effects', () => {
 
     pedal.send([0xc1, 0]);
     pedal.send([0xc1, 5]);
+    pedal.send([0xc1, 1]);
     pedal.send([0xc4, 5]);
 
     expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
       'PC 0 → Live',
-      'PC 5 → recall Slot 5',
+      'PC 5 → recall Slot 5 → empty, nothing changes',
+      'PC 1 → recall Slot 1 → factory preset (not simulated), nothing changes',
       'PC 5 on MIDI channel 5 → ignored (pedal listens on MIDI channel 2)',
     ]);
+  });
+});
+
+describe('Virtual Pedal: Slots', () => {
+  it('stores its Preset controls with CC 111 = n and brings them back with PC n', () => {
+    const pedal = createVirtualPedal();
+    pedal.send([0xb1, 15, 100]);
+    pedal.send([0xb1, 57, 127]);
+
+    pedal.send([0xb1, 111, 9]);
+    pedal.send([0xb1, 15, 10]);
+    pedal.send([0xb1, 57, 0]);
+    pedal.send([0xc1, 9]);
+
+    // Dry Kill is a Global Setting, so a Slot neither saves nor restores it.
+    expect(pedal.getSnapshot().state).toMatchObject({ mix: 100, dryKill: 0 });
+    const log = pedal.getSnapshot().log.map((e) => e.text);
+    expect(log[2]).toBe('CC 111 = 9 → stored in Slot 9');
+    expect(log.at(-1)).toBe('PC 9 → recall Slot 9');
+  });
+
+  it('stores nothing for a value that is no Slot', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 111, 0]);
+    pedal.send([0xb1, 111, 123]);
+    pedal.send([0xc1, 123]);
+
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'CC 111 = 0 → no such Slot, nothing stored',
+      'CC 111 = 123 → no such Slot, nothing stored',
+      'PC 123 → no such Slot, nothing changes',
+    ]);
+  });
+
+  it('erases every stored Slot on Factory Reset', () => {
+    const pedal = createVirtualPedal();
+    pedal.send([0xb1, 15, 100]);
+    pedal.send([0xb1, 111, 9]);
+
+    pedal.send([0xb1, 56, 127]);
+    pedal.send([0xc1, 9]);
+
+    expect(pedal.getSnapshot().state.mix).toBe(64);
+    expect(pedal.getSnapshot().log.at(-1)?.text).toBe('PC 9 → recall Slot 9 → empty, nothing changes');
   });
 });
 
