@@ -434,6 +434,34 @@ describe('undo/redo', () => {
     expect(useEditorStore.getState().canUndo).toBe(false);
   });
 
+  it('starts afresh when a Slot is recalled', () => {
+    const s = useEditorStore.getState();
+    s.setParam('mix', 100);
+    s.setParam('blend', 20);
+    s.undo();
+    expect(useEditorStore.getState().canRedo).toBe(true);
+
+    useEditorStore.getState().recallSlot(3);
+    expect(useEditorStore.getState().canUndo).toBe(false);
+    expect(useEditorStore.getState().canRedo).toBe(false);
+  });
+
+  it('keeps the history through Random triggers and Factory Reset', async () => {
+    const s = useEditorStore.getState();
+    s.setParam('mix', 100);
+    await vi.runAllTimersAsync();
+    s.random('L');
+    s.random('both');
+    s.factoryReset();
+    expect(useEditorStore.getState().canUndo).toBe(true);
+
+    const from = virtualPedal.getSnapshot().log.length;
+    useEditorStore.getState().undo();
+    await vi.runAllTimersAsync();
+    expect(useEditorStore.getState().working.mix).toBe(PARAMS.mix.default);
+    expect(loggedCcs(from)).toEqual([String(PARAMS.mix.cc)]);
+  });
+
   it('does not record the Test button or Raw MIDI', async () => {
     const done = useEditorStore.getState().test();
     await vi.runAllTimersAsync();

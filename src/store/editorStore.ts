@@ -100,6 +100,8 @@ type EditorStore = {
   /**
    * Replaces the whole Working State (a recalled Preset, or New) and sends it with Send All. The Sync Status is
    * Possibly Stale until that finishes, and stays so with no output connected. Resolves like `sendAll`.
+   * Clears the undo history: it is cleared whenever the pedal's whole state is replaced in a way the editor can't
+   * follow (here, until Send All finishes), and kept when only some controls become uncertain (Random, Factory Reset).
    */
   loadWorking(working: WorkingState): Promise<boolean>;
   /** Engages (on) or releases a Channel's Hold. */
@@ -113,7 +115,11 @@ type EditorStore = {
   /** Fires the pedal's own Random trigger. The editor can't know the result, so the Sync Status becomes Unknown. */
   random(target: RandomTarget): void;
   selectSlot(slot: number): void;
-  /** Recalls a Slot with PC n. With no Slot Map yet, the editor can't know what it holds: Unknown. */
+  /**
+   * Recalls a Slot with PC n. With no Slot Map yet, the editor can't know what it holds: Unknown. Clears the undo
+   * history, by the rule on `loadWorking`: the recalled Slot replaces the pedal's whole state, so undoing an earlier
+   * edit would send one CC into it and leave a mix of two states.
+   */
   recallSlot(slot: number): void;
   /** Send All, then Save to Slot (CC 111 = n). The UI confirms first; not undoable. */
   storeSlot(slot: number): Promise<void>;
@@ -306,7 +312,9 @@ export function createEditorStore(virtualPedal: VirtualPedal) {
         set({ selectedSlot });
       },
       recallSlot(slot) {
+        // Earlier steps belong to the state the recalled Slot replaced.
         set({ selectedSlot: slot });
+        setHistory(history.EMPTY_HISTORY);
         sendToOutput(encodeRecall(slot, { midiChannel: get().midiChannel }));
         syncEvent('recall');
       },
