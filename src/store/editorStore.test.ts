@@ -367,3 +367,78 @@ describe('MIDI Monitor', () => {
     expect(useEditorStore.getState().sent).toEqual([]);
   });
 });
+
+describe('undo/redo', () => {
+  it('undoes and redoes Working State edits, sending each result to the pedal', async () => {
+    const { setParam } = useEditorStore.getState();
+    setParam('routing', 2);
+    setParam('lSwap', 127);
+    await vi.runAllTimersAsync();
+
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().working.lSwap).toBe(PARAMS.lSwap.default);
+    expect(virtualPedal.getSnapshot().state.lSwap).toBe(PARAMS.lSwap.default);
+    useEditorStore.getState().undo();
+    expect(virtualPedal.getSnapshot().state.routing).toBe(PARAMS.routing.default);
+    expect(useEditorStore.getState().canUndo).toBe(false);
+
+    useEditorStore.getState().redo();
+    useEditorStore.getState().redo();
+    expect(virtualPedal.getSnapshot().state.routing).toBe(2);
+    expect(virtualPedal.getSnapshot().state.lSwap).toBe(127);
+    expect(useEditorStore.getState().canRedo).toBe(false);
+  });
+
+  it('does nothing with nothing to undo or redo', () => {
+    const before = virtualPedal.getSnapshot().log.length;
+    useEditorStore.getState().undo();
+    useEditorStore.getState().redo();
+    expect(virtualPedal.getSnapshot().log.length).toBe(before);
+  });
+
+  it('undoes a knob drag as one step, after its last throttled value has gone out', async () => {
+    const { beginGesture, endGesture, setParam } = useEditorStore.getState();
+    beginGesture();
+    for (let v = 65; v <= 100; v++) setParam('mix', v);
+    endGesture();
+    useEditorStore.getState().undo();
+    await vi.runAllTimersAsync();
+
+    expect(useEditorStore.getState().working.mix).toBe(PARAMS.mix.default);
+    expect(virtualPedal.getSnapshot().state.mix).toBe(PARAMS.mix.default);
+    expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+
+  it('leaves Global Settings and Performance Controls alone', () => {
+    const s = useEditorStore.getState();
+    s.setParam('mix', 100);
+    s.setDryKill(true);
+    s.setMidiChannel(2);
+    s.setHold('L', true);
+    s.setRamping(true);
+    s.setExpression(10);
+
+    useEditorStore.getState().undo();
+    const { working, dryKill, performance, canUndo } = useEditorStore.getState();
+    expect(working.mix).toBe(PARAMS.mix.default);
+    expect(dryKill).toBe(true);
+    expect(performance).toEqual({ lHold: true, rHold: false, expression: 10, ramping: true });
+    expect(canUndo).toBe(false);
+  });
+
+  it('starts afresh when a whole new Working State is loaded', async () => {
+    useEditorStore.getState().setParam('mix', 100);
+    const done = useEditorStore.getState().loadWorking({ ...useEditorStore.getState().working, blend: 20 });
+    await vi.runAllTimersAsync();
+    await done;
+    expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+
+  it('does not record the Test button or Raw MIDI', async () => {
+    const done = useEditorStore.getState().test();
+    await vi.runAllTimersAsync();
+    await done;
+    useEditorStore.getState().sendRaw({ kind: 'cc', cc: PARAMS.mix.cc, value: 3 });
+    expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+});

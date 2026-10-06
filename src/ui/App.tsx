@@ -10,6 +10,7 @@ import { HiddenOptionsPanel } from './panels/HiddenOptionsPanel';
 import { RoutingPanel } from './panels/RoutingPanel';
 import { TempoPanel } from './panels/TempoPanel';
 import { SlotRail } from './SlotRail';
+import { useUndoShortcuts } from './useUndoShortcuts';
 import { VirtualPedalView } from './VirtualPedalView';
 
 /** The console: Left Channel, centre controls and Right Channel, as on the pedal (SPEC.md §5.4). */
@@ -20,6 +21,7 @@ export function App() {
   const setParam = useEditorStore((s) => s.setParam);
   const setHold = useEditorStore((s) => s.setHold);
   const channelProps = { state: working, performance, setParam, setHold };
+  useUndoShortcuts();
 
   return (
     <div className="app">
