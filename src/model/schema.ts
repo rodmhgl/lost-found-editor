@@ -5,6 +5,9 @@ import type { WorkingState } from './state';
 
 export const PRESET_FORMAT = 'lost-found-preset';
 
+/** A Bundle: full copies of several Presets in one file, for sharing or backup. */
+export const BUNDLE_FORMAT = 'lost-found-bundle';
+
 /** Bump with a migration whenever a param ID is renamed or what a value means changes (ADR 0002). */
 export const SCHEMA_VERSION = 1;
 
@@ -25,7 +28,12 @@ const PRESET_PARAMS = Object.values(PARAMS).filter((p) => p.scope === 'preset');
 
 /** 2-space JSON, envelope first, params in `PARAMS` order, trailing newline: an unchanged Preset writes an identical file. */
 export function serializePreset(preset: Preset): string {
-  const file = {
+  return `${JSON.stringify(presetFile(preset), null, 2)}\n`;
+}
+
+/** A Preset as the object its file holds; a Bundle embeds the same object. */
+function presetFile(preset: Preset) {
+  return {
     format: PRESET_FORMAT,
     schemaVersion: SCHEMA_VERSION,
     appVersion: __APP_VERSION__,
@@ -35,6 +43,18 @@ export function serializePreset(preset: Preset): string {
     createdAt: preset.createdAt,
     modifiedAt: preset.modifiedAt,
     params: Object.fromEntries(PRESET_PARAMS.map((p) => [p.id, preset.params[p.id as PresetParamId]])),
+  };
+}
+
+/** A Bundle file: envelope first, then each Preset in full, keeping its id. No Slot numbers and no id of its own. */
+export function serializeBundle(name: string, presets: Preset[], exportedAt: string): string {
+  const file = {
+    format: BUNDLE_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    appVersion: __APP_VERSION__,
+    name,
+    exportedAt,
+    presets: presets.map(presetFile),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -55,23 +75,65 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * refused, so an older editor can't silently drop fields on save (ADR 0002).
  */
 export function parsePreset(text: string): ParseResult {
-  let file: unknown;
-  try {
-    file = JSON.parse(text);
-  } catch {
-    return { ok: false, error: 'Not a Preset file' };
+  const file = parseJson(text);
+  return file === undefined ? { ok: false, error: 'Not a Preset file' } : readPreset(file);
+}
+
+export type LibraryFileResult = { ok: true; presets: Preset[]; problems: string[] } | { ok: false; error: string };
+
+/**
+ * Reads an imported file, a Preset or a Bundle as its `format` says. A broken Preset inside a Bundle is skipped
+ * and reported, with every warning, by the Preset's name or else its position.
+ */
+export function parseLibraryFile(text: string): LibraryFileResult {
+  const file = parseJson(text);
+  if (isObject(file) && file.format === PRESET_FORMAT) {
+    const result = readPreset(file);
+    return result.ok ? { ok: true, presets: [result.preset], problems: result.warnings } : result;
   }
+  if (!isObject(file) || file.format !== BUNDLE_FORMAT) return { ok: false, error: 'Not a Preset or Bundle file' };
+  const versionError = schemaVersionError(file.schemaVersion);
+  if (versionError) return { ok: false, error: versionError };
+  if (!Array.isArray(file.presets)) return { ok: false, error: 'Missing presets' };
+  const presets: Preset[] = [];
+  const problems: string[] = [];
+  file.presets.forEach((item: unknown, i) => {
+    const result = readPreset(item);
+    if (!result.ok) {
+      problems.push(`Preset ${i + 1}: ${result.error}`);
+      return;
+    }
+    presets.push(result.preset);
+    problems.push(...result.warnings.map((w) => `${result.preset.name}: ${w}`));
+  });
+  return { ok: true, presets, problems };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Why a file's `schemaVersion` can't be read, or null if it can. */
+function schemaVersionError(schemaVersion: unknown): string | null {
+  if (typeof schemaVersion !== 'number' || !Number.isInteger(schemaVersion) || schemaVersion < 1) {
+    return 'Missing schemaVersion';
+  }
+  if (schemaVersion > SCHEMA_VERSION) return 'Made by a newer version of the editor, please update';
+  return null;
+}
+
+/** A Preset from its file object, whether a file of its own or inside a Bundle. */
+function readPreset(file: unknown): ParseResult {
   if (!isObject(file) || file.format !== PRESET_FORMAT) return { ok: false, error: 'Not a Preset file' };
   if (typeof file.id !== 'string' || !file.id) return { ok: false, error: 'Missing id' };
   const name = typeof file.name === 'string' ? presetName(file.name) : null;
   if (!name) return { ok: false, error: 'Missing name' };
-  const { schemaVersion } = file;
-  if (typeof schemaVersion !== 'number' || !Number.isInteger(schemaVersion) || schemaVersion < 1) {
-    return { ok: false, error: 'Missing schemaVersion' };
-  }
-  if (schemaVersion > SCHEMA_VERSION) {
-    return { ok: false, error: 'Made by a newer version of the editor, please update' };
-  }
+  const versionError = schemaVersionError(file.schemaVersion);
+  if (versionError) return { ok: false, error: versionError };
   const warnings: string[] = [];
   if ((file.name as string).trim().length > MAX_NAME_LENGTH) {
     warnings.push(`Name longer than ${MAX_NAME_LENGTH} characters: shortened`);

@@ -1,14 +1,17 @@
 import { create } from 'zustand';
 import type { PresetParamId } from '../midi/map';
-import { parsePreset, presetName, serializePreset, type Preset } from '../model/schema';
+import { parseLibraryFile, parsePreset, presetName, serializeBundle, serializePreset, type Preset } from '../model/schema';
 import { isChangedSinceStored, slotName, type SlotMap, type SlotMapEntry } from '../model/slotMap';
 import { defaultWorkingState, type WorkingState } from '../model/state';
 import { useEditorStore, type createEditorStore } from './editorStore';
 
-// The Library: Presets kept as real files in a folder the user picks (SPEC.md §5.6).
-// Library file operations write straight to disk and are never undoable (SPEC.md §5.9).
+// The Library: Presets kept as real files in a folder the user picks, or in browser storage where the browser
+// can't open a folder (SPEC.md §5.6). Library file operations are written at once and never undoable (SPEC.md §5.9).
 
-/** A folder of files. The browser's File System Access API in the app; in memory in tests. */
+/**
+ * A folder of files. The browser's File System Access API in the app, or IndexedDB where there is none; in
+ * memory in tests.
+ */
 export type LibraryFolder = {
   name: string;
   list(): Promise<string[]>;
@@ -20,14 +23,62 @@ export type LibraryFolder = {
 /** A Preset and the file that holds it. */
 export type LibraryEntry = { preset: Preset; fileName: string };
 
+/** Where the Library is kept: a folder on disk, or the browser's own storage. */
+export type LibraryStorage = 'folder' | 'browser';
+
 export type LibraryDeps = {
   /** Asks the user for a folder; null if they cancel. */
   pickFolder(): Promise<LibraryFolder | null>;
+  /** The Library kept in the browser's own storage, for browsers that can't open a folder. */
+  openBrowserStorage(): Promise<LibraryFolder>;
   /** The current time as an ISO string. */
   now(): string;
   /** A fresh Preset id (UUID). */
   newId(): string;
+  /** Hands a file to the browser to save (Export). */
+  download(fileName: string, text: string): void;
+  /** When the user last backed up the Library or chose "Later": an ISO string, kept across launches. */
+  backupLog: { load(): string | null; save(at: string): void };
 };
+
+/** A Preset being imported whose id is already in the Library, with different contents. */
+export type ImportConflict = { incoming: Preset; existing: Preset };
+
+/** How Import is going. A Preset whose id is already in the Library with the same contents is skipped. */
+export type ImportReport = { added: number; replaced: number; keptBoth: number; skipped: number; problems: string[] };
+
+/** A file the user picked to import. */
+export type ImportFile = { name: string; text: string };
+
+/** Replace keeps the Library's id, so Slot Map links survive; Keep Both gives the incoming Preset a new one. */
+export type ConflictChoice = 'replace' | 'keepBoth';
+
+/** The browser storage Library's name, where a folder Library shows the folder's. */
+export const BROWSER_STORAGE_NAME = 'Browser storage';
+
+/** A browser storage Library asks to be backed up again this many days after its last backup (or "Later"). */
+export const BACKUP_INTERVAL_DAYS = 7;
+
+/**
+ * Whether to remind the user to back up: only a browser storage Library, which a cleared browser loses, and only
+ * one with Presets in it.
+ */
+export function backupDue(
+  library: { storage: LibraryStorage | null; presets: LibraryEntry[]; backupCheckedAt: string | null },
+  now: string,
+): boolean {
+  if (library.storage !== 'browser' || library.presets.length === 0) return false;
+  if (!library.backupCheckedAt) return true;
+  return Date.parse(now) - Date.parse(library.backupCheckedAt) >= BACKUP_INTERVAL_DAYS * 24 * 60 * 60 * 1000;
+}
+
+const EMPTY_IMPORT_REPORT: ImportReport = { added: 0, replaced: 0, keptBoth: 0, skipped: 0, problems: [] };
+
+/** Same name, notes and params: Import skips it. Dates don't count, so a re-exported Preset is still identical. */
+const sameContents = (a: Preset, b: Preset) =>
+  a.name === b.name &&
+  a.notes === b.notes &&
+  (Object.keys(a.params) as PresetParamId[]).every((id) => a.params[id] === b.params[id]);
 
 /**
  * What the Working State was recalled from or last saved as. `presetId` is null for a Working State that
@@ -50,13 +101,37 @@ export const MODIFIED_HELP = 'Edited since it was recalled or saved';
 const sourceOf = (preset: Preset): WorkingSource => ({ presetId: preset.id, name: preset.name, params: preset.params });
 
 type LibraryStore = {
+  storage: LibraryStorage | null;
+  /** The folder's name, or "Browser storage". */
   folderName: string | null;
   /** By name. */
   presets: LibraryEntry[];
   /** Files skipped or changed on load, one line each. */
   problems: string[];
   source: WorkingSource;
+  /** When the user last backed up the Library or chose "Later". */
+  backupCheckedAt: string | null;
+  /** The last Import's outcome, until dismissed. */
+  importReport: ImportReport | null;
+  /** Imported Presets waiting for Replace or Keep Both, oldest first. */
+  conflicts: ImportConflict[];
   pickFolder(): Promise<void>;
+  /** Opens the Library kept in browser storage, for browsers that can't open a folder. */
+  openBrowserStorage(): Promise<void>;
+  /** Hands a Preset to the browser to save as a Preset file. */
+  exportPreset(id: string): void;
+  /** Hands every Preset to the browser to save as one Bundle. This is the Library's backup. */
+  exportBundle(): void;
+  /** Puts off the backup reminder. */
+  snoozeBackup(): void;
+  /**
+   * Adds the Presets in Preset and Bundle files, keeping their ids. One already in the Library is skipped if
+   * identical, otherwise it waits in `conflicts` for `resolveConflicts`.
+   */
+  importFiles(files: ImportFile[]): Promise<void>;
+  /** Answers the first waiting conflict, or with `applyToAll` every one left. */
+  resolveConflicts(choice: ConflictChoice, applyToAll: boolean): Promise<void>;
+  dismissImportReport(): void;
   /** Writes the Working State as a new Preset, which the Working State then belongs to. */
   saveAs(name: string): Promise<void>;
   /** Makes a Preset the Working State and sends it. */
@@ -99,13 +174,16 @@ type EditorStoreApi = ReturnType<typeof createEditorStore>;
  */
 const isJson = (fileName: string) => fileName.toLowerCase().endsWith('.json');
 
+/** "Shimmer Tape" → `shimmer-tape`. */
+const slugOf = (name: string, fallback: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || fallback;
+
 /** `shimmer-tape.lfpreset.json` for "Shimmer Tape", then `-2`, `-3`… if a file already has that name. */
 function presetFileName(name: string, taken: string[]): string {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'preset';
+  const slug = slugOf(name, 'preset');
   const used = new Set(taken.map((t) => t.toLowerCase()));
   for (let n = 1; ; n++) {
     const fileName = `${slug}${n > 1 ? `-${n}` : ''}.lfpreset.json`;
@@ -168,22 +246,126 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
           .sort(byName),
       });
     };
+    /** Writes a Preset over `old`, renaming the file with it as Rename does. */
+    const replace = async (old: LibraryEntry, preset: Preset) => {
+      let fileName = presetFileName(
+        preset.name,
+        (await openFolder().list()).filter((f) => f !== old.fileName),
+      );
+      // On a case-insensitive disk (Windows, macOS) these are one file: writing one, then removing the other, loses it.
+      if (fileName === old.fileName.toLowerCase()) fileName = old.fileName;
+      await rewrite(old, preset, fileName);
+    };
     const entry = (id: string) => {
       const found = get().presets.find((p) => p.preset.id === id);
       if (!found) throw new Error('That Preset is no longer in the Library');
       return found;
     };
+    const open = async (opened: LibraryFolder, storage: LibraryStorage) => {
+      folder = opened;
+      const folderName = storage === 'browser' ? BROWSER_STORAGE_NAME : opened.name;
+      set({ storage, folderName, importReport: null, conflicts: [], ...(await readFolder(opened)) });
+    };
+    const recordBackupCheck = () => {
+      const at = deps.now();
+      deps.backupLog.save(at);
+      set({ backupCheckedAt: at });
+      return at;
+    };
+    const updateReport = (change: Partial<Record<Exclude<keyof ImportReport, 'problems'>, number>>) => {
+      const report = get().importReport ?? EMPTY_IMPORT_REPORT;
+      const next = { ...report };
+      for (const [key, n] of Object.entries(change) as [keyof typeof change, number][]) next[key] += n;
+      set({ importReport: next });
+    };
+    const resolve = async ({ incoming, existing }: ImportConflict, choice: ConflictChoice) => {
+      const old = get().presets.find((p) => p.preset.id === existing.id);
+      if (!old) {
+        // Deleted while the question waited: nothing left to replace or keep both of.
+        await addFile(incoming);
+        updateReport({ added: 1 });
+        return;
+      }
+      if (choice === 'keepBoth') {
+        await addFile({ ...incoming, id: deps.newId() });
+        updateReport({ keptBoth: 1 });
+        return;
+      }
+      await replace(old, incoming);
+      // Compared against the Preset as it is now, as after a Slot recall.
+      if (get().source.presetId === incoming.id) set({ source: sourceOf(incoming) });
+      updateReport({ replaced: 1 });
+    };
 
     return {
+      storage: null,
       folderName: null,
       presets: [],
       problems: [],
       source: { presetId: null, name: UNTITLED, params: editor.getState().working },
+      backupCheckedAt: deps.backupLog.load(),
+      importReport: null,
+      conflicts: [],
       async pickFolder() {
         const picked = await deps.pickFolder();
-        if (!picked) return;
-        folder = picked;
-        set({ folderName: folder.name, ...(await readFolder(folder)) });
+        if (picked) await open(picked, 'folder');
+      },
+      async openBrowserStorage() {
+        await open(await deps.openBrowserStorage(), 'browser');
+      },
+      exportPreset(id) {
+        const { preset } = entry(id);
+        deps.download(presetFileName(preset.name, []), serializePreset(preset));
+      },
+      exportBundle() {
+        const name = get().folderName ?? 'Library';
+        const at = recordBackupCheck();
+        const presets = get().presets.map((p) => p.preset);
+        deps.download(`${slugOf(name, 'library')}-${at.slice(0, 10)}.lfbundle.json`, serializeBundle(name, presets, at));
+      },
+      snoozeBackup() {
+        recordBackupCheck();
+      },
+      async importFiles(files) {
+        openFolder();
+        set({ importReport: EMPTY_IMPORT_REPORT });
+        const problems: string[] = [];
+        /** Each Preset read so far in this import, by id. */
+        const seen = new Map<string, Preset>();
+        const conflicts: ImportConflict[] = [];
+        for (const file of files) {
+          const result = parseLibraryFile(file.text);
+          if (!result.ok) {
+            problems.push(`${file.name}: ${result.error}`);
+            continue;
+          }
+          problems.push(...result.problems.map((p) => `${file.name}: ${p}`));
+          for (const preset of result.presets) {
+            const twin = seen.get(preset.id);
+            if (twin) {
+              problems.push(`${file.name}: ${preset.name}: same id as ${twin.name}, skipped`);
+              continue;
+            }
+            seen.set(preset.id, preset);
+            const existing = get().presets.find((p) => p.preset.id === preset.id)?.preset;
+            if (!existing) {
+              await addFile(preset);
+              updateReport({ added: 1 });
+            } else if (sameContents(existing, preset)) updateReport({ skipped: 1 });
+            else conflicts.push({ incoming: preset, existing });
+          }
+        }
+        set({ importReport: { ...get().importReport!, problems }, conflicts: [...get().conflicts, ...conflicts] });
+      },
+      async resolveConflicts(choice, applyToAll) {
+        const [first, ...rest] = get().conflicts;
+        if (!first) return;
+        const answering = applyToAll ? [first, ...rest] : [first];
+        set({ conflicts: applyToAll ? [] : rest });
+        for (const conflict of answering) await resolve(conflict, choice);
+      },
+      dismissImportReport() {
+        set({ importReport: null });
       },
       async saveAs(input) {
         const name = validName(input);
@@ -215,13 +397,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       async rename(id, input) {
         const name = validName(input);
         const old = entry(id);
-        let fileName = presetFileName(
-          name,
-          (await openFolder().list()).filter((f) => f !== old.fileName),
-        );
-        // On a case-insensitive disk (Windows, macOS) these are one file: writing one, then removing the other, loses it.
-        if (fileName === old.fileName.toLowerCase()) fileName = old.fileName;
-        await rewrite(old, { ...old.preset, name, modifiedAt: deps.now() }, fileName);
+        await replace(old, { ...old.preset, name, modifiedAt: deps.now() });
         if (get().source.presetId === id) set({ source: { ...get().source, name } });
       },
       async duplicate(id) {
@@ -259,7 +435,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
   });
 }
 
-/** The browser lets the user pick a folder (File System Access API: Chrome, Edge). Otherwise see #14. */
+/** The browser lets the user pick a folder (File System Access API: Chrome, Edge). Otherwise the Library is kept in IndexedDB. */
 export const folderAccessAvailable = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 
 /** A folder on disk, through the File System Access API. */
@@ -294,11 +470,102 @@ async function pickDirectory(): Promise<LibraryFolder | null> {
   }
 }
 
+const LIBRARY_DB = 'lost-found-library';
+const FILES_STORE = 'files';
+
+/** Runs one IndexedDB request in its own transaction. */
+async function inFiles<T>(db: IDBDatabase, mode: IDBTransactionMode, request: (files: IDBObjectStore) => IDBRequest<T>) {
+  const tx = db.transaction(FILES_STORE, mode);
+  const result = await settle(request(tx.objectStore(FILES_STORE)));
+  // A write only counts once its transaction has committed.
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+  return result;
+}
+
+function settle<T>(request: IDBRequest<T>) {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * The Library in the browser's IndexedDB, for browsers without the File System Access API: the same Preset files,
+ * keyed by file name, so everything else treats it as a folder. Clearing the browser's site data loses it.
+ */
+export async function indexedDbFolder(): Promise<LibraryFolder> {
+  const open = indexedDB.open(LIBRARY_DB, 1);
+  open.onupgradeneeded = () => open.result.createObjectStore(FILES_STORE);
+  const db = await settle(open);
+  return {
+    name: BROWSER_STORAGE_NAME,
+    async list() {
+      return (await inFiles(db, 'readonly', (files) => files.getAllKeys())).map(String);
+    },
+    async read(fileName) {
+      const text = await inFiles(db, 'readonly', (files) => files.get(fileName));
+      if (typeof text !== 'string') throw new Error(`${fileName} is no longer in the Library`);
+      return text;
+    },
+    async write(fileName, text) {
+      await inFiles(db, 'readwrite', (files) => files.put(text, fileName));
+    },
+    async remove(fileName) {
+      await inFiles(db, 'readwrite', (files) => files.delete(fileName));
+    },
+  };
+}
+
+/** Saves a file through the browser's usual download. */
+function downloadFile(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  // Revoked later, as some browsers start the download only after `click` returns.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+const BACKUP_KEY = 'lost-found-library-backup-checked-at';
+
+/** Kept in localStorage; any failure (a private window, blocked storage) only means the reminder shows again. */
+const localBackupLog: LibraryDeps['backupLog'] = {
+  load() {
+    try {
+      return localStorage.getItem(BACKUP_KEY);
+    } catch {
+      return null;
+    }
+  },
+  save(at) {
+    try {
+      localStorage.setItem(BACKUP_KEY, at);
+    } catch {
+      // Nothing to do: see above.
+    }
+  },
+};
+
 export const useLibraryStore = createLibraryStore(useEditorStore, {
   pickFolder: pickDirectory,
+  openBrowserStorage: indexedDbFolder,
   now: () => new Date().toISOString(),
   newId: () => crypto.randomUUID(),
+  download: downloadFile,
+  backupLog: localBackupLog,
 });
+
+// Without folder access the Library is always the browser's own, so it opens with the app.
+if (!folderAccessAvailable && typeof indexedDB !== 'undefined') {
+  useLibraryStore
+    .getState()
+    .openBrowserStorage()
+    .catch((e: unknown) => useLibraryStore.setState({ problems: [`${BROWSER_STORAGE_NAME}: ${String(e)}`] }));
+}
 
 /** Whether the app's Working State has been edited since it was recalled or saved. */
 export function useWorkingStateModified(): boolean {

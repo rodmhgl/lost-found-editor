@@ -1749,8 +1749,61 @@ button:disabled {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.preset-name {
+.preset-main {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preset-summary,
+.preset-dates,
+.preset-notes {
+  padding: 0 4px;
+  font: 500 10px var(--font-mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.preset-notes {
+  font: 400 12px var(--font-sans);
+  color: var(--ink);
+}
+
+.library-exchange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-exchange select {
+  margin-left: auto;
+}
+
+.library-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  font: 500 11px var(--font-mono);
+}
+
+.library-apply-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-import-report {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preset-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

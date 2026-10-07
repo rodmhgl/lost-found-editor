@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { effectSummary, usesEffect } from '../../model/derive';
+import { EFFECTS, type EffectId } from '../../model/effects';
 import { MAX_NAME_LENGTH } from '../../model/schema';
 import {
   MODIFIED_HELP,
+  backupDue,
   folderAccessAvailable,
   useLibraryStore,
   useWorkingStateModified,
+  type ConflictChoice,
+  type ImportFile,
   type LibraryEntry,
 } from '../../store/library';
 import { useArmedConfirm } from '../useArmedConfirm';
@@ -12,11 +17,12 @@ import { useArmedConfirm } from '../useArmedConfirm';
 type Editing = { kind: 'saveAs' } | { kind: 'rename'; id: string } | null;
 
 /**
- * The Library folder, the Working State's file actions and its Presets (SPEC.md §5.6). Every action here
- * writes to disk at once and can't be undone.
+ * The Library (a folder, or browser storage), the Working State's file actions and its Presets (SPEC.md §5.6).
+ * Every action here is written at once and can't be undone.
  */
 export function LibraryTab() {
   const {
+    storage,
     folderName,
     presets,
     problems,
@@ -29,10 +35,16 @@ export function LibraryTab() {
     duplicate,
     deletePreset,
     recall,
+    exportPreset,
+    exportBundle,
+    importFiles,
   } = useLibraryStore();
   const modified = useWorkingStateModified();
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
+  const [effectFilter, setEffectFilter] = useState<EffectId | ''>('');
+  const importInput = useRef<HTMLInputElement>(null);
+  const shown = effectFilter ? presets.filter((p) => usesEffect(p.preset.params, effectFilter)) : presets;
 
   /** Runs a file action, showing what went wrong instead of failing silently. Resolves whether it worked. */
   const runFileAction = async (action: () => Promise<unknown>) => {
@@ -46,14 +58,15 @@ export function LibraryTab() {
     }
   };
   const closeIfDone = (ok: boolean) => ok && setEditing(null);
-
-  if (!folderAccessAvailable) {
-    return (
-      <p className="library-note" role="status">
-        This browser can’t keep a Library folder — use Chrome or Edge.
-      </p>
-    );
-  }
+  const importPicked = (files: FileList | null) => {
+    const picked = [...(files ?? [])];
+    if (importInput.current) importInput.current.value = '';
+    if (picked.length === 0) return;
+    void runFileAction(async () => {
+      const read: ImportFile[] = await Promise.all(picked.map(async (f) => ({ name: f.name, text: await f.text() })));
+      await importFiles(read);
+    });
+  };
 
   return (
     <div className="library-tab">
@@ -103,12 +116,64 @@ export function LibraryTab() {
         )}
       </section>
 
-      <div className="library-folder">
-        <span>{folderName ? `Folder · ${folderName}` : 'No Library folder yet'}</span>
-        <button type="button" className="outline-button" onClick={() => runFileAction(pickFolder)}>
-          {folderName ? 'Change folder…' : 'Choose folder…'}
-        </button>
-      </div>
+      {storage === 'browser' ? (
+        <div className="library-folder">
+          <span title="Clearing this site’s data in the browser deletes it. Export a Bundle to keep a copy.">
+            Browser storage · kept in this browser only
+          </span>
+        </div>
+      ) : (
+        <div className="library-folder">
+          <span>{folderName ? `Folder · ${folderName}` : 'No Library folder yet'}</span>
+          {folderAccessAvailable && (
+            <button type="button" className="outline-button" onClick={() => runFileAction(pickFolder)}>
+              {folderName ? 'Change folder…' : 'Choose folder…'}
+            </button>
+          )}
+        </div>
+      )}
+
+      <BackupReminder />
+
+      {folderName && (
+        <div className="library-exchange">
+          <button type="button" className="outline-button" onClick={() => importInput.current?.click()}>
+            Import…
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            multiple
+            hidden
+            aria-label="Import Preset or Bundle files"
+            onChange={(e) => importPicked(e.target.files)}
+          />
+          <button
+            type="button"
+            className="outline-button"
+            disabled={presets.length === 0}
+            title="Saves every Preset in the Library as one Bundle file."
+            onClick={exportBundle}
+          >
+            Export Bundle
+          </button>
+          <select
+            aria-label="Filter by Effect"
+            value={effectFilter}
+            onChange={(e) => setEffectFilter(e.target.value as EffectId | '')}
+          >
+            <option value="">All Effects</option>
+            {Object.values(EFFECTS).map((effect) => (
+              <option key={effect.id} value={effect.id}>
+                {effect.id} {effect.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <ImportConflictPrompt />
+      <ImportReportView />
 
       {error && (
         <p className="library-error" role="alert">
@@ -130,18 +195,23 @@ export function LibraryTab() {
 
       {folderName && (
         <ul className="preset-list" aria-label="Presets">
-          {presets.length === 0 && <li className="preset-empty">No Presets in this folder yet.</li>}
-          {presets.map((entry) => (
+          {presets.length === 0 && (
+            <li className="preset-empty">No Presets in {storage === 'browser' ? 'this Library' : 'this folder'} yet.</li>
+          )}
+          {presets.length > 0 && shown.length === 0 && <li className="preset-empty">No Presets use this Effect.</li>}
+          {shown.map((entry) => (
             <PresetRow
               key={entry.preset.id}
               entry={entry}
               current={entry.preset.id === source.presetId}
+              browser={storage === 'browser'}
               renaming={editing?.kind === 'rename' && editing.id === entry.preset.id}
               onRecall={() => runFileAction(() => recall(entry.preset.id))}
               onRename={() => setEditing({ kind: 'rename', id: entry.preset.id })}
               onRenamed={(name) => runFileAction(() => rename(entry.preset.id, name)).then(closeIfDone)}
               onCancelRename={() => setEditing(null)}
               onDuplicate={() => runFileAction(() => duplicate(entry.preset.id))}
+              onExport={() => exportPreset(entry.preset.id)}
               onDelete={() => runFileAction(() => deletePreset(entry.preset.id))}
             />
           ))}
@@ -154,15 +224,19 @@ export function LibraryTab() {
 function PresetRow(props: {
   entry: LibraryEntry;
   current: boolean;
+  /** Kept in browser storage, which has no file names to show. */
+  browser: boolean;
   renaming: boolean;
   onRecall(): void;
   onRename(): void;
   onRenamed(name: string): void;
   onCancelRename(): void;
   onDuplicate(): void;
+  onExport(): void;
   onDelete(): void;
 }) {
   const { preset, fileName } = props.entry;
+  const { browser } = props;
   const { armed, click: clickDelete } = useArmedConfirm(props.onDelete);
 
   if (props.renaming) {
@@ -180,15 +254,24 @@ function PresetRow(props: {
 
   return (
     <li className={`preset-row${props.current ? ' is-active' : ''}`} aria-current={props.current ? 'true' : undefined}>
-      <button
-        type="button"
-        className="preset-name"
-        aria-label={`Recall ${preset.name}`}
-        title={`Makes ${fileName} the Working State and sends it to the pedal.`}
-        onClick={props.onRecall}
-      >
-        {preset.name}
-      </button>
+      <div className="preset-main">
+        <button
+          type="button"
+          className="preset-name"
+          aria-label={`Recall ${preset.name}`}
+          title={`Makes ${browser ? preset.name : fileName} the Working State and sends it to the pedal.`}
+          onClick={props.onRecall}
+        >
+          {preset.name}
+        </button>
+        <div className="preset-summary" aria-label="Effects">
+          {effectSummary(preset.params)}
+        </div>
+        {preset.notes && <div className="preset-notes">{preset.notes}</div>}
+        <div className="preset-dates">
+          Created {formatDate(preset.createdAt)} · Modified {formatDate(preset.modifiedAt)}
+        </div>
+      </div>
       <button type="button" className="text-button" aria-label={`Rename ${preset.name}`} onClick={props.onRename}>
         Rename
       </button>
@@ -197,14 +280,132 @@ function PresetRow(props: {
       </button>
       <button
         type="button"
+        className="text-button"
+        aria-label={`Export ${preset.name}`}
+        title="Saves this Preset as a file to share or keep."
+        onClick={props.onExport}
+      >
+        Export
+      </button>
+      <button
+        type="button"
         className={`text-button${armed ? ' is-armed' : ''}`}
         aria-label={armed ? `Delete ${preset.name}? Click again` : `Delete ${preset.name}`}
-        title={`Deletes ${fileName} from the Library folder. This can’t be undone.`}
+        title={
+          browser
+            ? `Deletes ${preset.name} from this browser’s Library. This can’t be undone.`
+            : `Deletes ${fileName} from the Library folder. This can’t be undone.`
+        }
         onClick={clickDelete}
       >
         {armed ? 'Delete? Click again' : 'Delete'}
       </button>
     </li>
+  );
+}
+
+/** A date as the user's locale writes it. */
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+}
+
+/** A browser storage Library is lost with the browser's site data, so it asks every so often to be backed up. */
+function BackupReminder() {
+  const due = useLibraryStore((s) => backupDue(s, new Date().toISOString()));
+  const exportBundle = useLibraryStore((s) => s.exportBundle);
+  const snoozeBackup = useLibraryStore((s) => s.snoozeBackup);
+  if (!due) return null;
+  return (
+    <section className="library-reminder" role="status" aria-label="Back up your Library">
+      <span>Back up your Library: it lives only in this browser, and clearing site data deletes it.</span>
+      <div className="slot-card-actions">
+        <button type="button" className="solid-button" onClick={exportBundle}>
+          Back up now
+        </button>
+        <button type="button" className="outline-button" onClick={snoozeBackup}>
+          Later
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Asks what to do with an imported Preset whose id is already in the Library with different contents. */
+function ImportConflictPrompt() {
+  const conflicts = useLibraryStore((s) => s.conflicts);
+  const resolveConflicts = useLibraryStore((s) => s.resolveConflicts);
+  const [applyToAll, setApplyToAll] = useState(false);
+  const [first] = conflicts;
+  if (!first) return null;
+  const answer = (choice: ConflictChoice) => void resolveConflicts(choice, applyToAll);
+  return (
+    <section className="library-reminder" role="alertdialog" aria-label="Import conflict">
+      <span>
+        “{first.incoming.name}” is already in the Library as “{first.existing.name}”, with different settings.
+      </span>
+      {conflicts.length > 1 && (
+        <label className="library-apply-all">
+          <input type="checkbox" checked={applyToAll} onChange={(e) => setApplyToAll(e.target.checked)} /> Apply to all{' '}
+          {conflicts.length}
+        </label>
+      )}
+      <div className="slot-card-actions">
+        <button
+          type="button"
+          className="solid-button"
+          title="Overwrites the Library’s copy. Slots stored from it stay linked."
+          onClick={() => answer('replace')}
+        >
+          Replace
+        </button>
+        <button
+          type="button"
+          className="outline-button"
+          title="Adds the imported Preset as a new one."
+          onClick={() => answer('keepBoth')}
+        >
+          Keep Both
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** What the last Import did. */
+function ImportReportView() {
+  const report = useLibraryStore((s) => s.importReport);
+  const waiting = useLibraryStore((s) => s.conflicts.length);
+  const dismiss = useLibraryStore((s) => s.dismissImportReport);
+  if (!report) return null;
+  const parts = [
+    `${report.added} added`,
+    report.replaced && `${report.replaced} replaced`,
+    report.keptBoth && `${report.keptBoth} Keep Both`,
+    report.skipped && `${report.skipped} already in the Library`,
+    waiting && `${waiting} waiting`,
+  ].filter(Boolean);
+  return (
+    <section className="library-import-report" role="status" aria-label="Import">
+      <div className="library-folder">
+        <span>Import · {parts.join(' · ')}</span>
+        <button type="button" className="text-button" onClick={dismiss}>
+          Dismiss
+        </button>
+      </div>
+      {report.problems.length > 0 && (
+        <details className="library-problems">
+          <summary>
+            {report.problems.length} import {report.problems.length === 1 ? 'problem' : 'problems'}
+          </summary>
+          <ul>
+            {report.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 

@@ -321,7 +321,9 @@ Layout mirrors the pedal's geometry, not its graphics:
   - A `schemaVersion` newer than the app understands is refused ("made by a newer version, please update"). Older versions are migrated step by step.
   - Missing params take map defaults; unknown params are dropped. Values are normalised as the pedal decodes them (toggles ≤1 → 1, 2 → 2, ≥3 → 3; switches ≥1 → 127), continuous values clamped to 0–127, non-numbers replaced with the default. All of these are reported as import warnings.
 - **Import collisions:** if an imported Preset's `id` is already in the Library, an identical Preset is skipped; otherwise the user chooses Replace (keeps the `id`, so Slot Map links survive) or Keep Both (new `id`), with "apply to all" for Bundles.
-- **IndexedDB fallback** stores the same Preset objects, keyed by `id`; Export is plain serialisation.
+- **IndexedDB fallback** (browsers without the File System Access API): the Library opens with the app and stores the same Preset files, keyed by file name, so every Library action works as with a folder. Delete is permanent there too. Export is plain serialisation.
+- **Backup reminder:** an IndexedDB Library with Presets in it asks to be backed up (Export Bundle) when it never has been, and again 7 days after the last backup or "Later".
+- **Import** reads Preset and Bundle files alike (by `format`); a Preset in a Bundle that can't be read is skipped and reported. **Export** saves one Preset as its `.lfpreset.json`, or the whole Library as one Bundle.
 - **Actions:** New, Save, Save As, Rename, Duplicate, Delete (to trash where possible; the File System Access API has none, so a folder Library deletes permanently after a confirming click), Import, Export (single Preset or Bundle).
 
 ### 5.7 Slots and Slot Map

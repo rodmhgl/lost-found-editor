@@ -91,3 +91,21 @@ export function channelLabels(channel: Channel, state: WorkingState): ChannelLab
     hold: effect.hold,
   };
 }
+
+/** A Channel's Effect as "1B Useful Ambience", or "No effect" with Modify at noon. */
+function effectName(channel: Channel, state: WorkingState): string {
+  const effectId = deriveEffect(channel, state);
+  return effectId ? `${effectId} ${EFFECTS[effectId].name}` : 'No effect';
+}
+
+/** Both Channels' Effects in signal order, e.g. "1B Useful Ambience → 5A Impulse Synthesizer"; "+" in parallel. */
+export function effectSummary(state: WorkingState): string {
+  const l = effectName('L', state);
+  const r = effectName('R', state);
+  return { 'L→R': `${l} → ${r}`, 'L+R': `${l} + ${r}`, 'R→L': `${r} → ${l}` }[deriveRouting(state)];
+}
+
+/** Whether either Channel derives this Effect. */
+export function usesEffect(state: WorkingState, effectId: EffectId): boolean {
+  return deriveEffect('L', state) === effectId || deriveEffect('R', state) === effectId;
+}

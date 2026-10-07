@@ -7,6 +7,8 @@ import {
   deriveMode,
   deriveRouting,
   deriveVariant,
+  effectSummary,
+  usesEffect,
   spillActive,
   type Channel,
 } from './derive';
@@ -161,5 +163,35 @@ describe('spillActive', () => {
     [1, 0, false],
   ])('routing %i with Spill %i → %s (Spill applies in series only)', (routing, spill, active) => {
     expect(spillActive({ ...defaultWorkingState(), routing, spill })).toBe(active);
+  });
+});
+
+describe('effectSummary', () => {
+  const both = (routing: number, lModify = 90, rModify = 20): WorkingState => ({
+    ...defaultWorkingState(),
+    lModeToggle: 1,
+    lModify,
+    rModeToggle: 2,
+    rModify,
+    routing,
+  });
+
+  it('names both Effects in signal order, joined by the routing', () => {
+    expect(effectSummary(both(1))).toBe('1B Useful Ambience → 5A Impulse Synthesizer');
+    expect(effectSummary(both(3))).toBe('5A Impulse Synthesizer → 1B Useful Ambience');
+    expect(effectSummary(both(2))).toBe('1B Useful Ambience + 5A Impulse Synthesizer');
+  });
+
+  it('says No effect for a Channel whose Modify sits at noon', () => {
+    expect(effectSummary(both(1, 64))).toBe('No effect → 5A Impulse Synthesizer');
+  });
+});
+
+describe('usesEffect', () => {
+  it('is true when either Channel derives the Effect', () => {
+    const state = { ...defaultWorkingState(), lModeToggle: 1, lModify: 90, rModeToggle: 2, rModify: 20 };
+    expect(usesEffect(state, '1B')).toBe(true);
+    expect(usesEffect(state, '5A')).toBe(true);
+    expect(usesEffect(state, '1A')).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultWorkingState } from './state';
-import { parsePreset, serializePreset, type Preset } from './schema';
+import { parseLibraryFile, parsePreset, serializeBundle, serializePreset, type Preset } from './schema';
 
 const shimmer: Preset = {
   id: '6f1c2d3e-0000-4000-8000-000000000001',
@@ -164,5 +164,58 @@ describe('parsePreset normalises params the way the pedal decodes them, and repo
     if (!result.ok) throw new Error(result.error);
     expect(result.preset.notes).toBe('');
     expect(result.preset.createdAt).toBe('1970-01-01T00:00:00.000Z');
+  });
+});
+
+describe('Bundles', () => {
+  const tape: Preset = { ...shimmer, id: '6f1c2d3e-0000-4000-8000-000000000002', name: 'Tape', notes: '' };
+
+  it('writes the envelope first, then each Preset as a full Preset object keeping its id', () => {
+    const file = JSON.parse(serializeBundle('My Presets', [shimmer, tape], '2026-10-07T09:00:00.000Z'));
+
+    expect(Object.keys(file)).toEqual(['format', 'schemaVersion', 'appVersion', 'name', 'exportedAt', 'presets']);
+    expect(file).toMatchObject({ format: 'lost-found-bundle', schemaVersion: 1, name: 'My Presets' });
+    expect(file.exportedAt).toBe('2026-10-07T09:00:00.000Z');
+    expect(file.presets).toEqual([JSON.parse(serializePreset(shimmer)), JSON.parse(serializePreset(tape))]);
+    expect(file).not.toHaveProperty('id');
+  });
+
+  it('reads back every Preset in a Bundle, without problems', () => {
+    expect(parseLibraryFile(serializeBundle('My Presets', [shimmer, tape], '2026-10-07T09:00:00.000Z'))).toEqual({
+      ok: true,
+      presets: [shimmer, tape],
+      problems: [],
+    });
+  });
+
+  it('reads a single Preset file as one Preset', () => {
+    expect(parseLibraryFile(serializePreset(shimmer))).toEqual({ ok: true, presets: [shimmer], problems: [] });
+  });
+
+  it('skips a broken Preset inside a Bundle and reports it and any warnings by name or position', () => {
+    const file = JSON.parse(serializeBundle('My Presets', [shimmer, tape], '2026-10-07T09:00:00.000Z'));
+    delete file.presets[0].params.mix;
+    file.presets[1].id = '';
+    file.presets.push('nope');
+
+    expect(parseLibraryFile(JSON.stringify(file))).toEqual({
+      ok: true,
+      presets: [shimmer],
+      problems: ['Shimmer Tape: mix missing: set to 64', 'Preset 2: Missing id', 'Preset 3: Not a Preset file'],
+    });
+  });
+
+  it.each([
+    ['broken JSON', '{', 'Not a Preset or Bundle file'],
+    ['another format', JSON.stringify({ format: 'something-else' }), 'Not a Preset or Bundle file'],
+    ['a Bundle with no presets list', JSON.stringify({ format: 'lost-found-bundle', schemaVersion: 1 }), 'Missing presets'],
+    [
+      'a Bundle made by a newer version',
+      JSON.stringify({ format: 'lost-found-bundle', schemaVersion: 2, presets: [] }),
+      'Made by a newer version of the editor, please update',
+    ],
+    ['a broken Preset file', JSON.stringify({ format: 'lost-found-preset', schemaVersion: 1 }), 'Missing id'],
+  ])('rejects %s', (_, text, error) => {
+    expect(parseLibraryFile(text)).toEqual({ ok: false, error });
   });
 });

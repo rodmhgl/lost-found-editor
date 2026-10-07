@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
-import { parsePreset, serializePreset, type Preset } from '../model/schema';
+import { parseLibraryFile, parsePreset, serializeBundle, serializePreset, type Preset } from '../model/schema';
 import { defaultWorkingState } from '../model/state';
 import { createEditorStore } from './editorStore';
-import { createLibraryStore, isModified, type LibraryFolder } from './library';
+import {
+  BACKUP_INTERVAL_DAYS,
+  backupDue,
+  createLibraryStore,
+  isModified,
+  type LibraryDeps,
+  type LibraryFolder,
+} from './library';
 
 /** A Library folder held in memory: file name → contents. */
 function memoryFolder(files: Record<string, string> = {}) {
@@ -42,15 +49,31 @@ function presetIn(files: Record<string, string>, fileName: string): Preset {
 let virtualPedal: VirtualPedal;
 let editor: ReturnType<typeof createEditorStore>;
 let library: ReturnType<typeof createLibraryStore>;
-let clock: number;
-let ids: number;
+let clock = 0;
+let ids = 0;
+/** Files the editor handed the browser to save, oldest first. */
+let downloads: { fileName: string; text: string }[];
+/** The browser Library's last backup (or "Later"), as the editor recorded it. */
+let backupCheckedAt: string | null;
 
-function setup(folder: LibraryFolder) {
-  library = createLibraryStore(editor, {
+function deps(folder: LibraryFolder | null, browserFolder = memoryFolder().folder): LibraryDeps {
+  return {
     pickFolder: async () => folder,
+    openBrowserStorage: async () => browserFolder,
     now: () => new Date(clock++ * 60_000 + Date.UTC(2026, 9, 5)).toISOString(),
     newId: () => `new-${++ids}`,
-  });
+    download: (fileName, text) => downloads.push({ fileName, text }),
+    backupLog: {
+      load: () => backupCheckedAt,
+      save: (at) => {
+        backupCheckedAt = at;
+      },
+    },
+  };
+}
+
+function setup(folder: LibraryFolder) {
+  library = createLibraryStore(editor, deps(folder));
   return library.getState().pickFolder();
 }
 
@@ -59,6 +82,8 @@ beforeEach(() => {
   editor = createEditorStore(virtualPedal);
   clock = 0;
   ids = 0;
+  downloads = [];
+  backupCheckedAt = null;
 });
 
 describe('picking a Library folder', () => {
@@ -92,7 +117,7 @@ describe('picking a Library folder', () => {
   });
 
   it('stays as it was if the user cancels the picker', async () => {
-    library = createLibraryStore(editor, { pickFolder: async () => null, now: () => '', newId: () => '' });
+    library = createLibraryStore(editor, deps(null));
     await library.getState().pickFolder();
     expect(library.getState().folderName).toBeNull();
   });
@@ -439,5 +464,254 @@ describe('Slots', () => {
     await library.getState().deletePreset(shimmer.id);
 
     await expect(library.getState().reStoreSlot(9)).rejects.toThrow('That Preset is no longer in the Library');
+  });
+});
+
+describe('the browser storage Library', () => {
+  it('keeps Presets like a folder, under its own name', async () => {
+    const { folder, files } = memoryFolder({ 'zed.lfpreset.json': serializePreset(preset('Zed')) });
+    library = createLibraryStore(editor, deps(null, folder));
+
+    await library.getState().openBrowserStorage();
+    await library.getState().saveAs('Shimmer Tape');
+
+    expect(library.getState()).toMatchObject({ storage: 'browser', folderName: 'Browser storage' });
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['Shimmer Tape', 'Zed']);
+    expect(Object.keys(files)).toContain('shimmer-tape.lfpreset.json');
+  });
+
+  it('a folder Library is a folder', async () => {
+    await setup(memoryFolder().folder);
+    expect(library.getState().storage).toBe('folder');
+  });
+});
+
+describe('Export', () => {
+  it('hands a Preset to the browser to save as its own Preset file', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
+
+    library.getState().exportPreset(shimmer.id);
+
+    expect(downloads).toEqual([{ fileName: 'shimmer-tape.lfpreset.json', text: serializePreset(shimmer) }]);
+  });
+
+  it('hands every Preset to the browser as one Bundle named after the Library, and counts as a backup', async () => {
+    const a = preset('A');
+    const b = preset('B');
+    await setup(
+      memoryFolder({ 'b.lfpreset.json': serializePreset(b), 'a.lfpreset.json': serializePreset(a) }).folder,
+    );
+
+    library.getState().exportBundle();
+
+    expect(downloads).toEqual([
+      {
+        fileName: 'my-presets-2026-10-05.lfbundle.json',
+        text: serializeBundle('My Presets', [a, b], '2026-10-05T00:00:00.000Z'),
+      },
+    ]);
+    expect(backupCheckedAt).toBe('2026-10-05T00:00:00.000Z');
+    expect(library.getState().backupCheckedAt).toBe('2026-10-05T00:00:00.000Z');
+  });
+});
+
+/** A file the user picked to import. */
+const importFile = (name: string, text: string) => ({ name, text });
+
+describe('Import', () => {
+  it('adds the Presets from Preset files and Bundles, keeping their ids, and reports what it could not read', async () => {
+    const { folder, files } = memoryFolder();
+    await setup(folder);
+    const bundle = JSON.parse(serializeBundle('Shared', [preset('A'), preset('B')], '2026-10-01T00:00:00.000Z'));
+    delete bundle.presets[1].params.mix;
+
+    await library.getState().importFiles([
+      importFile('c.lfpreset.json', serializePreset(preset('C'))),
+      importFile('shared.lfbundle.json', JSON.stringify(bundle)),
+      importFile('notes.json', '{}'),
+    ]);
+
+    expect(library.getState().presets.map((p) => [p.preset.name, p.preset.id])).toEqual([
+      ['A', 'id-A'],
+      ['B', 'id-B'],
+      ['C', 'id-C'],
+    ]);
+    expect(presetIn(files, 'a.lfpreset.json')).toEqual(preset('A'));
+    expect(library.getState().importReport).toEqual({
+      added: 3,
+      replaced: 0,
+      keptBoth: 0,
+      skipped: 0,
+      problems: ['shared.lfbundle.json: B: mix missing: set to 64', 'notes.json: Not a Preset or Bundle file'],
+    });
+    expect(library.getState().conflicts).toEqual([]);
+  });
+
+  it('skips a Preset identical to one already in the Library, whatever its dates', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    const { folder, files } = memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) });
+    await setup(folder);
+
+    await library
+      .getState()
+      .importFiles([importFile('s.lfpreset.json', serializePreset({ ...shimmer, modifiedAt: '2026-10-06T00:00:00.000Z' }))]);
+
+    expect(Object.keys(files)).toEqual(['s.lfpreset.json']);
+    expect(library.getState().importReport).toMatchObject({ added: 0, skipped: 1 });
+    expect(library.getState().conflicts).toEqual([]);
+  });
+
+  it('skips a second Preset with the same id in one import', async () => {
+    await setup(memoryFolder().folder);
+
+    await library
+      .getState()
+      .importFiles([importFile('x.lfbundle.json', serializeBundle('X', [preset('A', {}, 'same'), preset('B', {}, 'same')], ''))]);
+
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['A']);
+    expect(library.getState().importReport?.problems).toEqual(['x.lfbundle.json: B: same id as A, skipped']);
+  });
+
+  it('asks about a different Preset with an id already in the Library, writing nothing until answered', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    const { folder, files } = memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) });
+    await setup(folder);
+    const incoming = { ...shimmer, name: 'Glass Choir', params: { ...shimmer.params, mix: 99 } };
+
+    await library.getState().importFiles([importFile('g.lfpreset.json', serializePreset(incoming))]);
+
+    expect(library.getState().conflicts).toEqual([{ incoming, existing: shimmer }]);
+    expect(Object.keys(files)).toEqual(['s.lfpreset.json']);
+  });
+
+  it('Replace writes over the Preset, keeping its id so Slot Map links survive', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    const { folder, files } = memoryFolder({ 'shimmer-tape.lfpreset.json': serializePreset(shimmer) });
+    await setup(folder);
+    await library.getState().recall(shimmer.id);
+    await library.getState().storeSlot(9);
+    const incoming = { ...shimmer, name: 'Glass Choir', params: { ...shimmer.params, mix: 99 } };
+    await library.getState().importFiles([importFile('g.lfpreset.json', serializePreset(incoming))]);
+
+    await library.getState().resolveConflicts('replace', false);
+
+    expect(Object.keys(files)).toEqual(['glass-choir.lfpreset.json']);
+    expect(presetIn(files, 'glass-choir.lfpreset.json')).toEqual(incoming);
+    expect(library.getState().importReport).toMatchObject({ added: 0, replaced: 1 });
+    expect(library.getState().conflicts).toEqual([]);
+    // The Working State came from the old version: it now shows as modified from the new one.
+    expect(workingLabel()).toBe('Glass Choir •');
+    expect(library.getState().presets[0]?.preset.id).toBe(editor.getState().slotMap[9]?.presetId);
+  });
+
+  it('adds a Preset deleted while the question waited, whatever the answer', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 'shimmer-tape.lfpreset.json': serializePreset(shimmer) }).folder);
+    const incoming = { ...shimmer, params: { ...shimmer.params, mix: 99 } };
+    await library.getState().importFiles([importFile('s.lfpreset.json', serializePreset(incoming))]);
+    await library.getState().deletePreset(shimmer.id);
+
+    await library.getState().resolveConflicts('replace', false);
+
+    expect(library.getState().presets.map((p) => p.preset)).toEqual([incoming]);
+    expect(library.getState().importReport).toMatchObject({ added: 1, replaced: 0 });
+  });
+
+  it('Keep Both adds the incoming Preset with a new id', async () => {
+    const shimmer = preset('Shimmer Tape', { mix: 20 });
+    await setup(memoryFolder({ 'shimmer-tape.lfpreset.json': serializePreset(shimmer) }).folder);
+    const incoming = { ...shimmer, params: { ...shimmer.params, mix: 99 } };
+    await library.getState().importFiles([importFile('s.lfpreset.json', serializePreset(incoming))]);
+
+    await library.getState().resolveConflicts('keepBoth', false);
+
+    expect(library.getState().presets.map((p) => [p.preset.id, p.preset.params.mix, p.fileName])).toEqual([
+      [shimmer.id, 20, 'shimmer-tape.lfpreset.json'],
+      ['new-1', 99, 'shimmer-tape-2.lfpreset.json'],
+    ]);
+    expect(library.getState().importReport).toMatchObject({ keptBoth: 1 });
+  });
+
+  it('answers one conflict at a time, or all that are left at once', async () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => preset(name, { mix: 20 }));
+    await setup(
+      memoryFolder(Object.fromEntries([a, b, c].map((p) => [`${p!.name}.lfpreset.json`, serializePreset(p!)]))).folder,
+    );
+    const changed = [a, b, c].map((p) => ({ ...p!, params: { ...p!.params, mix: 99 } }));
+    await library.getState().importFiles([importFile('x.lfbundle.json', serializeBundle('X', changed, ''))]);
+    expect(library.getState().conflicts.map((x) => x.incoming.name)).toEqual(['A', 'B', 'C']);
+
+    await library.getState().resolveConflicts('keepBoth', false);
+    expect(library.getState().conflicts.map((x) => x.incoming.name)).toEqual(['B', 'C']);
+    await library.getState().resolveConflicts('replace', true);
+
+    expect(library.getState().conflicts).toEqual([]);
+    expect(library.getState().importReport).toMatchObject({ replaced: 2, keptBoth: 1 });
+    expect(library.getState().presets.map((p) => [p.preset.name, p.preset.params.mix])).toEqual([
+      ['A', 20],
+      ['A', 99],
+      ['B', 99],
+      ['C', 99],
+    ]);
+  });
+
+  it('round-trips a whole Library through a Bundle', async () => {
+    const presets = [preset('A', { mix: 1 }), preset('B', { lModify: 90 })];
+    await setup(memoryFolder(Object.fromEntries(presets.map((p) => [`${p.name}.json`, serializePreset(p)]))).folder);
+    library.getState().exportBundle();
+
+    await setup(memoryFolder().folder);
+    await library.getState().importFiles([importFile('b.lfbundle.json', downloads[0]!.text)]);
+
+    expect(library.getState().presets.map((p) => p.preset)).toEqual(presets);
+    const parsed = parseLibraryFile(downloads[0]!.text);
+    expect(parsed.ok && parsed.presets).toEqual(presets);
+  });
+});
+
+describe('the backup reminder', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const at = (ms: number) => new Date(Date.UTC(2026, 9, 5) + ms).toISOString();
+
+  it('is due for a browser storage Library with Presets that was never backed up, or not for a while', async () => {
+    const { folder } = memoryFolder({ 'a.json': serializePreset(preset('A')) });
+    library = createLibraryStore(editor, deps(null, folder));
+    await library.getState().openBrowserStorage();
+
+    expect(backupDue(library.getState(), at(0))).toBe(true);
+    library.getState().exportBundle();
+    const backedUp = Date.parse(library.getState().backupCheckedAt!) - Date.UTC(2026, 9, 5);
+    expect(backupDue(library.getState(), at(backedUp + (BACKUP_INTERVAL_DAYS * day - 1)))).toBe(false);
+    expect(backupDue(library.getState(), at(backedUp + BACKUP_INTERVAL_DAYS * day))).toBe(true);
+  });
+
+  it('"Later" puts it off for the same interval', async () => {
+    const { folder } = memoryFolder({ 'a.json': serializePreset(preset('A')) });
+    library = createLibraryStore(editor, deps(null, folder));
+    await library.getState().openBrowserStorage();
+
+    library.getState().snoozeBackup();
+
+    expect(backupCheckedAt).toBe(library.getState().backupCheckedAt);
+    expect(backupDue(library.getState(), library.getState().backupCheckedAt!)).toBe(false);
+  });
+
+  it('remembers the last backup across launches', async () => {
+    backupCheckedAt = at(0);
+    const { folder } = memoryFolder({ 'a.json': serializePreset(preset('A')) });
+    library = createLibraryStore(editor, deps(null, folder));
+    await library.getState().openBrowserStorage();
+
+    expect(backupDue(library.getState(), at(day))).toBe(false);
+  });
+
+  it('is never due for an empty Library or a folder on disk', async () => {
+    library = createLibraryStore(editor, deps(null));
+    await library.getState().openBrowserStorage();
+    expect(backupDue(library.getState(), at(0))).toBe(false);
+
+    await setup(memoryFolder({ 'a.json': serializePreset(preset('A')) }).folder);
+    expect(backupDue(library.getState(), at(0))).toBe(false);
   });
 });
