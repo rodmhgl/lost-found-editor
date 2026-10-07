@@ -5,6 +5,7 @@ import {
   PARAMS,
   clampToParam,
   isOn,
+  LIVE_PROGRAM,
   paramByCc,
   randomTargetOf,
   SAVE_TO_SLOT_CC,
@@ -33,6 +34,7 @@ import {
 } from '../model/core';
 import type { Channel } from '../model/derive';
 import { EMPTY_SLOT_MAP, forgetSlot, recordStore, type SlotMap, type SlotOrigin } from '../model/slotMap';
+import { isSlot } from '../model/slots';
 import { INITIAL_TAP_STATE, nextTap, type TapState } from '../model/tempo';
 import {
   defaultPerformanceState,
@@ -106,7 +108,8 @@ type EditorStore = {
    * Replaces the whole Working State (a recalled Preset, or New) and sends it with Send All. The Sync Status is
    * Possibly Stale until that finishes, and stays so with no output connected. Resolves like `sendAll`.
    * Clears the undo history: it is cleared whenever the pedal's whole state is replaced in a way the editor can't
-   * follow (here, until Send All finishes), and kept when only some controls become uncertain (Random, Factory Reset).
+   * follow (here, until Send All finishes; also a Slot recall and going Live), and kept when only some controls become
+   * uncertain (Random, Factory Reset).
    */
   loadWorking(working: WorkingState): Promise<boolean>;
   /** Engages (on) or releases a Channel's Hold. */
@@ -149,7 +152,11 @@ type EditorStore = {
    */
   setPedalMidiChannel(midiChannel: number): void;
   clearSent(): void;
-  /** Raw MIDI for hardware checks. Sent as typed; a CC in the MIDI map also updates the Working State. */
+  /**
+   * Raw MIDI for hardware checks. Sent as typed; the editor's state follows as the pedal would: a CC in the MIDI map
+   * updates the Working State, and a PC recalls a Slot or goes Live like `recallSlot` or `goLive`, but leaves the Slot
+   * selection alone. PC 123–127 reach no Slot and change nothing.
+   */
   sendRaw(msg: RawMessage): void;
   /**
    * Transmits the full Working State, throttled; the Sync Status is In Sync once it finishes.
@@ -219,6 +226,21 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       if (!step) return;
       setHistory(step.history);
       applyParams(step.values);
+    };
+    /**
+     * The pedal has recalled `slot`: the Slot Map's snapshot if it knows one. Earlier steps belong to the state the
+     * recalled Slot replaced, so undoing one would send a single CC into it and leave a mix of two states.
+     */
+    const onRecall = (slot: number) => {
+      const entry = get().slotMap[slot];
+      if (entry) set({ working: entry.snapshot });
+      setHistory(history.EMPTY_HISTORY);
+      syncEvent(entry ? 'recallKnown' : 'recallUnknown');
+    };
+    /** The pedal follows its physical controls, which replace its whole state, so earlier steps no longer apply. */
+    const onLive = () => {
+      setHistory(history.EMPTY_HISTORY);
+      syncEvent('live');
     };
     /** The pedal has erased every Slot. */
     const onFactoryReset = () => {
@@ -336,12 +358,9 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
         set({ selectedSlot });
       },
       recallSlot(slot) {
-        const entry = get().slotMap[slot];
-        set(entry ? { selectedSlot: slot, working: entry.snapshot } : { selectedSlot: slot });
-        // Earlier steps belong to the state the recalled Slot replaced.
-        setHistory(history.EMPTY_HISTORY);
+        set({ selectedSlot: slot });
         sendToOutput(encodeRecall(slot, { midiChannel: get().midiChannel }));
-        syncEvent(entry ? 'recallKnown' : 'recallUnknown');
+        onRecall(slot);
       },
       async storeSlot(slot, origin, working) {
         // Abandoned part-way, the pedal may not hold the Working State, so storing it would save the wrong thing.
@@ -358,10 +377,8 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
         return true;
       },
       goLive() {
-        // The pedal's whole state is replaced by its physical controls, so earlier steps no longer apply.
-        setHistory(history.EMPTY_HISTORY);
         sendToOutput(encodeLive({ midiChannel: get().midiChannel }));
-        syncEvent('live');
+        onLive();
       },
       setDryKill(on) {
         set({ dryKill: on });
@@ -377,14 +394,20 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       setPedalMidiChannel(midiChannel) {
         sendToOutput(encodeMidiChannelSetup(midiChannel));
         set({ midiChannel });
-        syncEvent('live');
+        onLive();
       },
       clearSent() {
         set({ sent: [] });
       },
       sendRaw(msg) {
         const { working, performance, midiChannel } = get();
-        if (msg.kind === 'pc') return sendToOutput(programChange(midiChannel, msg.program));
+        if (msg.kind === 'pc') {
+          sendToOutput(programChange(midiChannel, msg.program));
+          // Selecting a Slot here would also move where Store in the Slots tab writes, so the selection stays.
+          if (msg.program === LIVE_PROGRAM) onLive();
+          else if (isSlot(msg.program)) onRecall(msg.program);
+          return;
+        }
         // Send exactly what was typed; mirror a mapped CC into editor state as the pedal would read it.
         const param = paramByCc(msg.cc);
         const ctx = { midiChannel };

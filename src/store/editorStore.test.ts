@@ -545,6 +545,14 @@ describe('undo/redo', () => {
     expect(useEditorStore.getState().canUndo).toBe(false);
   });
 
+  it('starts afresh when the MIDI channel wizard goes Live', () => {
+    useEditorStore.getState().setParam('mix', 100);
+
+    useEditorStore.getState().setPedalMidiChannel(7);
+
+    expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+
   it('keeps the history through Random triggers and Factory Reset', async () => {
     const s = useEditorStore.getState();
     s.setParam('mix', 100);
@@ -567,5 +575,70 @@ describe('undo/redo', () => {
     await done;
     useEditorStore.getState().sendRaw({ kind: 'cc', cc: PARAMS.mix.cc, value: 3 });
     expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+});
+
+describe('Raw MIDI Program Change', () => {
+  /** Makes an undoable edit, so a cleared history shows. */
+  function editMix() {
+    useEditorStore.getState().setParam('mix', 100);
+    expect(useEditorStore.getState().canUndo).toBe(true);
+  }
+
+  it('PC n recalls a Slot the Slot Map doesn’t know, like recallSlot, but leaves the Slot selection alone', () => {
+    editMix();
+    useEditorStore.setState({ syncStatus: 'inSync', selectedSlot: 4 });
+    const working = useEditorStore.getState().working;
+
+    useEditorStore.getState().sendRaw({ kind: 'pc', program: 7 });
+
+    expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 7]);
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 4, syncStatus: 'unknown', working, canUndo: false });
+    expect(useEditorStore.getState().unknownModes).toEqual({ L: true, R: true });
+  });
+
+  it('PC n recalling a Slot the Slot Map knows makes its snapshot the Working State, In Sync', async () => {
+    useEditorStore.getState().setParam('mix', 90);
+    const stored = useEditorStore.getState().storeSlot(9, { presetId: null, name: 'Untitled' });
+    await vi.runAllTimersAsync();
+    await stored;
+    useEditorStore.getState().setParam('mix', 10);
+    useEditorStore.setState({ selectedSlot: 2 });
+
+    useEditorStore.getState().sendRaw({ kind: 'pc', program: 9 });
+
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 2, syncStatus: 'inSync', canUndo: false });
+    expect(useEditorStore.getState().working.mix).toBe(90);
+    expect(virtualPedal.getSnapshot().state.mix).toBe(90);
+  });
+
+  it('PC 0 goes Live: the undo history clears and the Sync Status is Possibly Stale', () => {
+    editMix();
+    useEditorStore.setState({ syncStatus: 'inSync' });
+
+    useEditorStore.getState().sendRaw({ kind: 'pc', program: 0 });
+
+    expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 0]);
+    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'possiblyStale', canUndo: false });
+  });
+
+  it('PC 123–127 reach no Slot and change nothing in the editor', () => {
+    editMix();
+    useEditorStore.setState({ syncStatus: 'inSync' });
+    const before = useEditorStore.getState();
+
+    for (const program of [123, 127]) useEditorStore.getState().sendRaw({ kind: 'pc', program });
+
+    expect(useEditorStore.getState().sent.slice(0, 2).map((m) => m.bytes)).toEqual([
+      [0xc1, 127],
+      [0xc1, 123],
+    ]);
+    expect(useEditorStore.getState()).toMatchObject({
+      syncStatus: 'inSync',
+      unknownModes: before.unknownModes,
+      working: before.working,
+      selectedSlot: before.selectedSlot,
+      canUndo: true,
+    });
   });
 });
