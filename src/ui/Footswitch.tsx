@@ -1,4 +1,5 @@
 import { isOn, type ParamDef } from '../midi/map';
+import { helpFor } from './help/ControlHelpTip';
 
 type Props = {
   param: ParamDef;
@@ -15,7 +16,7 @@ export function Footswitch({ param, value, onChange }: Props) {
       aria-pressed={on}
       aria-label={param.label}
       className="footswitch"
-      title={param.help}
+      {...helpFor(param)}
       onClick={() => onChange(on ? param.min : param.max)}
     >
       <span className="led" aria-hidden="true" />

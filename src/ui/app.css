@@ -1834,3 +1834,177 @@ button:disabled {
   border: 1px solid var(--ink);
   background: var(--card);
 }
+
+/* ── Help ───────────────────────────────────────────────────────────── */
+
+.help-tab {
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--text-2);
+}
+
+.help-hint {
+  margin: 0 0 12px;
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.help-sections {
+  display: flex;
+  margin-bottom: 16px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+  width: fit-content;
+}
+
+.help-section-button {
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.help-section-button + .help-section-button {
+  border-left: 1px solid var(--ink);
+}
+
+.help-section-button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.help-lead {
+  margin: 0 0 16px;
+}
+
+.effect-mode {
+  margin-bottom: 18px;
+}
+
+.effect-mode-title {
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ink);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.effect-entry {
+  padding: 10px 0;
+  border-bottom: 1px dotted var(--rule-light);
+}
+
+.effect-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font: 700 14px var(--font-sans);
+  color: var(--ink);
+}
+
+.effect-in-use {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--ink);
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.effect-about {
+  margin: 0 0 8px;
+}
+
+.effect-controls {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.effect-controls dt {
+  font: 600 10px/1.9 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.effect-controls dd {
+  margin: 0;
+}
+
+.help-guide p,
+.help-guide ul,
+.help-guide ol {
+  margin: 0 0 10px;
+}
+
+.help-guide li {
+  margin-bottom: 4px;
+}
+
+.help-heading {
+  margin: 18px 0 6px;
+  color: var(--ink);
+}
+
+.help-heading-2 {
+  margin-top: 0;
+  font: 700 16px var(--font-sans);
+}
+
+.help-heading-3 {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.help-guide strong {
+  color: var(--ink);
+}
+
+/* The hover / focus help card for a control. */
+.control-help {
+  position: fixed;
+  z-index: 20;
+  width: 280px;
+  translate: -50% 0;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: var(--shadow-knob);
+  pointer-events: none;
+  font: 400 12px/1.45 var(--font-sans);
+  color: var(--text-2);
+}
+
+.control-help-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 12px var(--font-sans);
+  color: var(--ink);
+}
+
+.control-help-cc {
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.control-help-value {
+  margin: 2px 0 6px;
+  font: 600 11px var(--font-mono);
+  color: var(--ink);
+}
+
+.control-help-description {
+  margin: 0;
+}

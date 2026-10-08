@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PARAMS, RANDOM_PARAMS, isOn, switchValue, type RandomTarget } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
+import { helpFor } from '../help/ControlHelpTip';
 import { SwitchButton } from '../SwitchButton';
 
 /** How long the Tap button flashes per tap. */
@@ -71,7 +72,7 @@ export function TempoPanel() {
   }, []);
 
   const subdivision = (id: 'lSubdivision' | 'rSubdivision', side: string) => (
-    <label className="subdivision" title={PARAMS[id].help}>
+    <label className="subdivision" {...helpFor(PARAMS[id])}>
       <span aria-hidden="true">{side} ·</span>
       <select aria-label={PARAMS[id].label} value={working[id]} onChange={(e) => setParam(id, Number(e.target.value))}>
         {PARAMS[id].values.map((v) => (
@@ -95,7 +96,7 @@ export function TempoPanel() {
         <button
           type="button"
           className={`tap-button${flash ? ' is-flashing' : ''}`}
-          title={`${PARAMS.tap.help} Shortcut: Space.`}
+          {...helpFor(PARAMS.tap)}
           onClick={tap}
         >
           <span className="tap-label">Tap</span>
@@ -116,7 +117,7 @@ export function TempoPanel() {
         on={isOn(working.clockListen)}
         onToggle={() => setParam('clockListen', switchValue(PARAMS.clockListen, !isOn(working.clockListen)))}
       />
-      <label className="expression" title={`${PARAMS.expression.help} CC ${PARAMS.expression.cc}.`}>
+      <label className="expression" {...helpFor(PARAMS.expression)}>
         <span className="expression-label">Expression</span>
         <input
           type="range"
@@ -140,7 +141,7 @@ export function TempoPanel() {
               type="button"
               className="random-button"
               aria-label={param.label}
-              title={`${param.help} CC ${param.cc}.`}
+              {...helpFor(param)}
               onClick={() => random(target)}
             >
               {target === 'both' ? 'Both' : target}

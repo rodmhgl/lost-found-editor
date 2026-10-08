@@ -454,7 +454,7 @@ export const PARAMS = {
     min: 0,
     max: 127,
     default: 127,
-    help: 'Tap the tempo. Ignored while the pedal follows MIDI clock.',
+    help: 'Tap the tempo (or press Space). Ignored while the pedal follows MIDI clock.',
   },
   expression: {
     id: 'expression',

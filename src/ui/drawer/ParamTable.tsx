@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { CHANNEL_PARAMS, MODIFY_NOON, PARAMS, isOn, type PresetParamId } from '../../midi/map';
 import type { WorkingState } from '../../model/state';
+import { helpFor } from '../help/ControlHelpTip';
 import { useValueDrag } from '../useValueDrag';
 
 /** Main knobs, then Hidden Options. */
@@ -55,7 +56,7 @@ function ValueBar({ id, state, setParam }: Props & { id: PresetParamId }) {
       aria-valuemin={param.min}
       aria-valuemax={param.max}
       aria-valuenow={value}
-      title={param.help}
+      {...helpFor(param)}
       style={{ '--bar-fill': pct(value), '--bar-noon': pct(MODIFY_NOON) } as CSSProperties}
     >
       <span className="value-bar-fill" />
@@ -105,7 +106,7 @@ export function ParamTable({ state, setParam }: Props) {
                     className="target-box"
                     checked={isOn(state[dip])}
                     aria-label={PARAMS[dip].label}
-                    title={`${PARAMS[dip].label} · CC ${PARAMS[dip].cc}\n${PARAMS[dip].help}`}
+                    {...helpFor(PARAMS[dip])}
                     onChange={(e) => setParam(dip, e.target.checked ? PARAMS[dip].max : PARAMS[dip].min)}
                   />
                 ) : (

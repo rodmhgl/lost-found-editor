@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ParamDef } from '../midi/map';
+import { helpFor } from './help/ControlHelpTip';
 
 type Position = { label: string; value: number };
 
@@ -21,7 +22,7 @@ type Props = {
 /** A 3-position toggle; sends positions 1/2/3. */
 export function Toggle3({ param, value, onChange, variant, renderPosition, positionName, showLegend, size = 'normal' }: Props) {
   return (
-    <fieldset className={`toggle3 toggle3-${variant} toggle3-${size}`} title={param.help}>
+    <fieldset className={`toggle3 toggle3-${variant} toggle3-${size}`} {...helpFor(param)}>
       <legend className={showLegend ? 'toggle3-legend' : 'sr-only'}>
         {param.label}
         {showLegend && <span className="toggle3-cc"> · CC {param.cc}</span>}

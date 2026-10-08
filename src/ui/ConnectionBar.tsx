@@ -15,7 +15,7 @@ const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
 
 /**
  * The top bar: the Working State's name, Sync Status, output, input, MIDI channel, connection indicator, Test, Send All, the
- * selected Slot and the Data drawer button (SPEC.md §5.1, §5.2).
+ * selected Slot, Help and the Data drawer button (SPEC.md §5.1, §5.2, §5.10).
  */
 export function ConnectionBar() {
   const {
@@ -42,6 +42,8 @@ export function ConnectionBar() {
   const modified = useWorkingStateModified();
   const drawerOpen = useLayoutStore((s) => s.drawerOpen);
   const toggleDrawer = useLayoutStore((s) => s.toggleDrawer);
+  const helpOpen = useLayoutStore((s) => s.drawerOpen && s.drawerTab === 'help');
+  const toggleHelp = useLayoutStore((s) => s.toggleHelp);
   // Subscribing to `outputs` above re-renders this on every hot-plug, which re-reads the connection state.
   const connected = useEditorStore.getState().isOutputConnected();
   const [testing, setTesting] = useState(false);
@@ -126,6 +128,17 @@ export function ConnectionBar() {
         {slotNumber(selectedSlot)} · {slotReach(selectedSlot)}
       </div>
       <div className="top-actions">
+        <button
+          type="button"
+          className={`bar-button${helpOpen ? ' is-inverted' : ''}`}
+          aria-expanded={helpOpen}
+          aria-controls="data-drawer"
+          aria-keyshortcuts="?"
+          title="Effects, Getting connected, and how to see any control’s help. Shortcut: ?"
+          onClick={toggleHelp}
+        >
+          Help ?
+        </button>
         <button
           type="button"
           className={`bar-button${drawerOpen ? ' is-inverted' : ''}`}

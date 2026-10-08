@@ -2,6 +2,8 @@ import { PARAMS } from '../midi/map';
 import { useEditorStore, virtualPedal } from '../store/editorStore';
 import { ConnectionBar, WebMidiNote } from './ConnectionBar';
 import { DataDrawer } from './drawer/DataDrawer';
+import { ControlHelpTip } from './help/ControlHelpTip';
+import { useHelpShortcut } from './help/useHelpShortcut';
 import { Knob } from './Knob';
 import { ChannelPanel } from './panels/ChannelPanel';
 import { DipPanel } from './panels/DipPanel';
@@ -21,6 +23,7 @@ export function App() {
   const setParam = useEditorStore((s) => s.setParam);
   const channelProps = { state: working, performance, setParam };
   useUndoShortcuts();
+  useHelpShortcut();
 
   return (
     <div className="app">
@@ -52,6 +55,7 @@ export function App() {
         </main>
       </div>
       <DataDrawer />
+      <ControlHelpTip />
     </div>
   );
 }

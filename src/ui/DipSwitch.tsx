@@ -1,4 +1,5 @@
 import { isOn, type ParamDef } from '../midi/map';
+import { helpFor } from './help/ControlHelpTip';
 
 type Props = {
   param: ParamDef;
@@ -20,7 +21,7 @@ export function DipSwitch({ param, value, onChange, short }: Props) {
       aria-checked={on}
       aria-label={param.label}
       className="dip-switch"
-      title={`${param.label} · CC ${param.cc}\n${param.help}`}
+      {...helpFor(param)}
       onClick={() => onChange(on ? param.min : param.max)}
     >
       <span className="dip-switch-track" aria-hidden="true">

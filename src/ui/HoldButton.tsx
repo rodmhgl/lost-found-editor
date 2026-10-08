@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ParamDef } from '../midi/map';
+import { helpFor } from './help/ControlHelpTip';
 
 type Props = {
   param: ParamDef;
@@ -40,7 +41,7 @@ export function HoldButton({ param, on, name, onChange }: Props) {
       aria-pressed={on}
       aria-label={param.label}
       className="hold-button"
-      title={param.help}
+      {...helpFor(param)}
       onPointerDown={onPointerDown}
       onPointerUp={release}
       onPointerCancel={release}

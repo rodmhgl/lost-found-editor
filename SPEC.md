@@ -351,10 +351,10 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
 
 ### 5.10 Help
 
-- A help drawer. Hovering any control shows its name, CC #, current value and meaning, and a plain-language description that follows the Effect.
-- An Effect browser covering all 12 Effects with TIME/MODIFY/ALT/Hold descriptions.
+- A Help tab in the drawer, opened from the top bar's Help button or ?. Hovering (or keyboard-focusing) any control shows a card with its name, CC #, current value and meaning, and a plain-language description that follows the Effect (`describeControl` in `model/help.ts`).
+- An Effect browser covering all 12 Effects with TIME/MODIFY/ALT/Hold descriptions, marking the Effects in use.
 - A "Getting connected" guide covering the interface, TRS cable, MIDI channel setup wizard and troubleshooting via the Virtual Pedal.
-- All help text lives in `src/help/*.md` and is original wording, not copied from the manuals.
+- Help text is original wording, not copied from the manuals, and names no manufacturer or its products. Param help lives in `map.ts`, Effect help in `effects.ts`, and longer guides in `src/help/*.md`.
 
 ### 5.11 Persistence, settings and UI
 

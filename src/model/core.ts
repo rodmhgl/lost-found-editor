@@ -197,7 +197,8 @@ function setParam(state: EditorState, id: SettableParamId, value: number, undoab
   }
 }
 
-function valueOf(state: EditorState, id: SettableParamId): number {
+/** The value the editor holds for a param, from whichever slice its scope picks. */
+export function valueOf(state: EditorState, id: SettableParamId): number {
   const slices: Record<ParamDef['scope'], Record<string, number>> = {
     preset: state.working,
     performance: state.performance,

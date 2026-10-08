@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PARAMS, isOn, switchValue } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
 import { MIDI_CHANNELS, midiChannelLabel } from '../midiChannels';
+import { helpFor } from '../help/ControlHelpTip';
 import { SwitchButton } from '../SwitchButton';
 
 /** A modal dialog that is open while mounted. Escape or the backdrop's close request calls onClose. */
@@ -33,7 +34,7 @@ type WizardStep = 'choose' | 'power' | 'send' | 'done';
  * Sets the pedal's MIDI channel (SPEC.md §4.7): powered up holding both footswitches, the pedal adopts the
  * MIDI channel of the first Program Change it receives, so the last step sends PC 0 on the chosen one.
  */
-function MidiChannelWizard({ onClose }: { onClose(): void }) {
+export function MidiChannelWizard({ onClose }: { onClose(): void }) {
   const current = useEditorStore((s) => s.editor.global.midiChannel);
   const onVirtualPedal = useEditorStore((s) => s.isOutputVirtual());
   const { pedalPoweredUpForMidiChannel, setPedalMidiChannel } = useEditorStore.getState();
@@ -189,7 +190,7 @@ export function GlobalSettingsPanel() {
         </button>
       </div>
       <SwitchButton param={PARAMS.dryKill} on={dryKill} onToggle={() => setParam(PARAMS.dryKill.id, switchValue(PARAMS.dryKill, !dryKill))} />
-      <button type="button" className="bar-button is-danger" title={PARAMS.factoryReset.help} onClick={() => setOpen('reset')}>
+      <button type="button" className="bar-button is-danger" {...helpFor(PARAMS.factoryReset)} onClick={() => setOpen('reset')}>
         Factory Reset…
       </button>
       {open === 'wizard' && <MidiChannelWizard onClose={close} />}

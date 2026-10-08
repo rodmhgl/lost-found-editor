@@ -1,5 +1,6 @@
 import { useEditorStore } from '../../store/editorStore';
 import { useLayoutStore, type DrawerTab } from '../../store/layoutStore';
+import { HelpTab } from '../help/HelpTab';
 import { LibraryTab } from './LibraryTab';
 import { MidiMonitor } from './MidiMonitor';
 import { ParamTable } from './ParamTable';
@@ -10,9 +11,10 @@ const TABS: { id: DrawerTab; label: string }[] = [
   { id: 'monitor', label: 'MIDI Monitor' },
   { id: 'slots', label: 'Slots' },
   { id: 'library', label: 'Library' },
+  { id: 'help', label: 'Help' },
 ];
 
-/** A slide-over with the parameter table, the MIDI Monitor, the Slot Map and the Library. Inert while closed. */
+/** A slide-over with the parameter table, the MIDI Monitor, the Slot Map, the Library and Help. Inert while closed. */
 export function DataDrawer() {
   const { drawerOpen, drawerTab, showTab, closeDrawer } = useLayoutStore();
   const working = useEditorStore((s) => s.editor.working);
@@ -46,6 +48,7 @@ export function DataDrawer() {
         {drawerTab === 'monitor' && <MidiMonitor />}
         {drawerTab === 'slots' && <SlotsTab />}
         {drawerTab === 'library' && <LibraryTab />}
+        {drawerTab === 'help' && <HelpTab />}
       </div>
     </aside>
   );

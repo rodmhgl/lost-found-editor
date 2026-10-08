@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { ParamDef } from '../midi/map';
+import { helpFor } from './help/ControlHelpTip';
 import { useValueDrag } from './useValueDrag';
 
 const SWEEP_DEG = 270;
@@ -28,7 +29,7 @@ export function Knob({ param, value, onChange, caption, readout, bipolar, size =
   const style = { '--knob-deg': `${deg}deg`, '--knob-angle': `${deg - SWEEP_DEG / 2}deg` } as CSSProperties;
 
   return (
-    <div className={`knob knob-${size} knob-accent-${accent}`} style={style}>
+    <div className={`knob knob-${size} knob-accent-${accent}`} style={style} {...helpFor(param)}>
       <div
         {...input}
         className="knob-dial"
@@ -39,7 +40,6 @@ export function Knob({ param, value, onChange, caption, readout, bipolar, size =
         aria-valuemax={param.max}
         aria-valuenow={value}
         aria-valuetext={readout}
-        title={param.help}
       >
         {param.detent !== undefined && <span className="knob-noon" aria-hidden="true" />}
         <span className="knob-disc" aria-hidden="true">

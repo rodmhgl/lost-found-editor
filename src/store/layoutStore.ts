@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type DrawerTab = 'params' | 'monitor' | 'slots' | 'library';
+export type DrawerTab = 'params' | 'monitor' | 'slots' | 'library' | 'help';
 
 type LayoutStore = {
   drawerOpen: boolean;
@@ -10,6 +10,8 @@ type LayoutStore = {
   closeDrawer(): void;
   /** Shows a Data drawer tab, opening the drawer if needed. */
   showTab(tab: DrawerTab): void;
+  /** Opens the drawer on Help, or closes it if Help is already showing (the ? shortcut). */
+  toggleHelp(): void;
 };
 
 /** Panel layout, kept between sessions (SPEC.md §5.11). */
@@ -21,6 +23,8 @@ export const useLayoutStore = create<LayoutStore>()(
       toggleDrawer: () => set((s) => ({ drawerOpen: !s.drawerOpen })),
       closeDrawer: () => set({ drawerOpen: false }),
       showTab: (drawerTab) => set({ drawerTab, drawerOpen: true }),
+      toggleHelp: () =>
+        set((s) => (s.drawerOpen && s.drawerTab === 'help' ? { drawerOpen: false } : { drawerTab: 'help', drawerOpen: true })),
     }),
     {
       name: 'lost-found-layout',
