@@ -133,7 +133,7 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
           text = `${what} → ${param.label}${effectNote(param, state)}`;
           break;
         }
-        // Start, Stop and Continue: the manuals only say the pedal follows clock ticks.
+        // Start, Stop and Continue: the manuals only say the pedal follows clock ticks (hardware check #17).
         case 'clock':
           text = `MIDI ${reading.message} → no effect (assumed)`;
           break;

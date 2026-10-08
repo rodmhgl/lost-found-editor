@@ -31,7 +31,7 @@ export async function requestWebMidi(): Promise<WebMidi | null> {
 }
 
 export function createWebMidi(access: MIDIAccess): WebMidi {
-  let selected: string | null = null;
+  let selectedOutput: string | null = null;
   let selectedInput: string | null = null;
   const portListeners = new Set<() => void>();
   const messageListeners = new Set<(bytes: MidiMessage) => void>();
@@ -53,7 +53,7 @@ export function createWebMidi(access: MIDIAccess): WebMidi {
     listOutputs: () => connected(access.outputs),
     listInputs: () => connected(access.inputs),
     send(bytes) {
-      const output = selected ? access.outputs.get(selected) : undefined;
+      const output = selectedOutput ? access.outputs.get(selectedOutput) : undefined;
       if (output?.state === 'connected') output.send(bytes);
     },
     onMessage(cb) {
@@ -61,7 +61,7 @@ export function createWebMidi(access: MIDIAccess): WebMidi {
       return () => messageListeners.delete(cb);
     },
     selectOutput(id) {
-      selected = id;
+      selectedOutput = id;
     },
     selectInput(id) {
       selectedInput = id;
