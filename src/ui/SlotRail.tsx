@@ -17,7 +17,7 @@ function SlotName({ info, className }: { info: SlotInfo | undefined; className: 
 /** Live, then every Slot, Toggle Slots first. Clicking one recalls it on the pedal (PC n). */
 export function SlotRail() {
   const selectedSlot = useEditorStore((s) => s.selectedSlot);
-  const slotMap = useEditorStore((s) => s.slotMap);
+  const slotMap = useEditorStore((s) => s.editor.slotMap);
   const goLive = useEditorStore((s) => s.goLive);
   const presets = useLibraryStore((s) => s.presets);
   const recallSlot = useLibraryStore((s) => s.recallSlot);

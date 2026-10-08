@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PARAMS } from '../../midi/map';
+import { PARAMS, isOn, switchValue } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
 import { MIDI_CHANNELS, midiChannelLabel } from '../midiChannels';
 import { SwitchButton } from '../SwitchButton';
@@ -34,7 +34,7 @@ type WizardStep = 'choose' | 'power' | 'send' | 'done';
  * MIDI channel of the first Program Change it receives, so the last step sends PC 0 on the chosen one.
  */
 function MidiChannelWizard({ onClose }: { onClose(): void }) {
-  const current = useEditorStore((s) => s.midiChannel);
+  const current = useEditorStore((s) => s.editor.global.midiChannel);
   const onVirtualPedal = useEditorStore((s) => s.isOutputVirtual());
   const { pedalPoweredUpForMidiChannel, setPedalMidiChannel } = useEditorStore.getState();
   const [step, setStep] = useState<WizardStep>('choose');
@@ -165,9 +165,9 @@ function FactoryResetConfirm({ onClose }: { onClose(): void }) {
 
 /** Settings that no Preset changes: MIDI channel, Dry Kill, and Factory Reset (SPEC.md §5.5). */
 export function GlobalSettingsPanel() {
-  const midiChannel = useEditorStore((s) => s.midiChannel);
-  const dryKill = useEditorStore((s) => s.dryKill);
-  const setDryKill = useEditorStore((s) => s.setDryKill);
+  const midiChannel = useEditorStore((s) => s.editor.global.midiChannel);
+  const dryKill = useEditorStore((s) => isOn(s.editor.global.dryKill));
+  const setParam = useEditorStore((s) => s.setParam);
   const [open, setOpen] = useState<'wizard' | 'reset' | null>(null);
   const close = () => setOpen(null);
 
@@ -188,7 +188,7 @@ export function GlobalSettingsPanel() {
           Set pedal’s MIDI channel…
         </button>
       </div>
-      <SwitchButton param={PARAMS.dryKill} on={dryKill} onToggle={() => setDryKill(!dryKill)} />
+      <SwitchButton param={PARAMS.dryKill} on={dryKill} onToggle={() => setParam(PARAMS.dryKill.id, switchValue(PARAMS.dryKill, !dryKill))} />
       <button type="button" className="bar-button is-danger" title={PARAMS.factoryReset.help} onClick={() => setOpen('reset')}>
         Factory Reset…
       </button>

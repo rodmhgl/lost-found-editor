@@ -1,48 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import { PARAMS } from '../midi/map';
-import {
-  applyAction,
-  applyExpression,
-  applyHold,
-  applyRamping,
-  encodeDryKill,
-  encodeFactoryReset,
-  encodeMidiChannelSetup,
-  encodeRandom,
-  encodeRecall,
-  encodeSendAll,
-  encodeStore,
-  encodeTap,
-  sendAllOrder,
-} from './core';
-import { defaultPerformanceState, defaultWorkingState } from './state';
+import { dispatch, encodeSendAll, initialEditorState, sendAllOrder, type EditorAction, type EditorState } from './core';
+import { EMPTY_HISTORY } from './history';
+import { defaultWorkingState } from './state';
 
-describe('applyAction: setParam', () => {
-  it('setting Mix to 100 on MIDI channel 2 sends B1 0F 64', () => {
-    const result = applyAction(
-      defaultWorkingState(),
-      { type: 'setParam', id: 'mix', value: 100 },
-      { midiChannel: 2 },
-    );
+/** Dispatches each action in turn; the messages are every action's, in order. */
+function run(state: EditorState, ...actions: EditorAction[]) {
+  return actions.reduce(
+    (acc, action) => {
+      const result = dispatch(acc.state, action);
+      return { state: result.state, messages: [...acc.messages, ...result.messages] };
+    },
+    { state, messages: [] as number[][] },
+  );
+}
 
-    expect(result.state.mix).toBe(100);
-    expect(result.messages).toEqual([[0xb1, 0x0f, 0x64]]);
-  });
+const set = (id: Extract<EditorAction, { type: 'setParam' }>['id'], value: number): EditorAction => ({
+  type: 'setParam',
+  id,
+  value,
+});
 
-  it('clamps and rounds values into the range the MIDI map allows', () => {
-    const ctx = { midiChannel: 2 };
-    const high = applyAction(defaultWorkingState(), { type: 'setParam', id: 'mix', value: 200 }, ctx);
-    const low = applyAction(defaultWorkingState(), { type: 'setParam', id: 'mix', value: -5 }, ctx);
-    const frac = applyAction(defaultWorkingState(), { type: 'setParam', id: 'mix', value: 63.6 }, ctx);
+const fresh = initialEditorState;
 
-    expect(high.messages).toEqual([[0xb1, 0x0f, 0x7f]]);
-    expect(low.messages).toEqual([[0xb1, 0x0f, 0x00]]);
-    expect(frac.state.mix).toBe(64);
+describe('the initial Editor State', () => {
+  it('holds the default Working State, Performance Controls at rest, MIDI channel 2 and Possibly Stale', () => {
+    const state = fresh();
+
+    expect(state.working).toEqual(defaultWorkingState());
+    expect(state.performance).toEqual({ lHold: 0, rHold: 0, ramping: 0, expression: 0 });
+    expect(state.global).toEqual({ midiChannel: 2, dryKill: 0 });
+    expect(state.sync).toEqual({ status: 'possiblyStale', unknownModes: { L: false, R: false } });
+    expect(state.slotMap).toEqual({});
+    expect(state.history).toEqual(EMPTY_HISTORY);
   });
 });
 
-describe('applyAction: Channel controls', () => {
-  const ctx = { midiChannel: 2 };
+describe('setParam', () => {
+  it('setting Mix to 100 on MIDI channel 2 sends B1 0F 64', () => {
+    const result = dispatch(fresh(), set('mix', 100));
+
+    expect(result.state.working.mix).toBe(100);
+    expect(result.messages).toEqual([[0xb1, 0x0f, 0x64]]);
+  });
+
+  it('sends on the Editor State’s MIDI channel', () => {
+    const { messages } = run(fresh(), { type: 'setMidiChannel', midiChannel: 5 }, set('mix', 1));
+
+    expect(messages).toEqual([[0xb4, 0x0f, 1]]);
+  });
+
+  it('clamps and rounds values into the range the MIDI map allows', () => {
+    expect(dispatch(fresh(), set('mix', 200)).messages).toEqual([[0xb1, 0x0f, 0x7f]]);
+    expect(dispatch(fresh(), set('mix', -5)).messages).toEqual([[0xb1, 0x0f, 0x00]]);
+    expect(dispatch(fresh(), set('mix', 63.6)).state.working.mix).toBe(64);
+  });
 
   it.each([
     ['lTime', 14, 10],
@@ -53,58 +65,10 @@ describe('applyAction: Channel controls', () => {
     ['rModeToggle', 23, 2],
     ['lSwap', 74, 127],
     ['rSwap', 75, 0],
-  ] as const)('%s sends CC %i = %i on MIDI channel 2', (id, cc, value) => {
-    const result = applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx);
-
-    expect(result.messages).toEqual([[0xb1, cc, value]]);
-    expect(result.state[id]).toBe(value);
-  });
-
-  it('sends Mode toggles only as positions 1/2/3', () => {
-    const low = applyAction(defaultWorkingState(), { type: 'setParam', id: 'lModeToggle', value: 0 }, ctx);
-    const high = applyAction(defaultWorkingState(), { type: 'setParam', id: 'rModeToggle', value: 9 }, ctx);
-
-    expect(low.messages).toEqual([[0xb1, 21, 1]]);
-    expect(high.messages).toEqual([[0xb1, 23, 3]]);
-  });
-
-  it('sends Swap dips only as 0 or 127', () => {
-    const on = applyAction(defaultWorkingState(), { type: 'setParam', id: 'lSwap', value: 1 }, ctx);
-
-    expect(on.messages).toEqual([[0xb1, 74, 127]]);
-  });
-});
-
-describe('applyAction: Routing, Blend and footswitches', () => {
-  const ctx = { midiChannel: 2 };
-
-  it.each([
-    ['routing', 22, 1],
     ['routing', 22, 2],
-    ['routing', 22, 3],
     ['blend', 18, 100],
     ['lFootswitch', 103, 127],
-    ['lFootswitch', 103, 0],
-    ['rFootswitch', 102, 127],
     ['rFootswitch', 102, 0],
-  ] as const)('%s sends CC %i = %i on MIDI channel 2', (id, cc, value) => {
-    const result = applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx);
-
-    expect(result.messages).toEqual([[0xb1, cc, value]]);
-    expect(result.state[id]).toBe(value);
-  });
-
-  it('sends footswitches only as 0 or 127', () => {
-    const on = applyAction(defaultWorkingState(), { type: 'setParam', id: 'lFootswitch', value: 1 }, ctx);
-
-    expect(on.messages).toEqual([[0xb1, 103, 127]]);
-  });
-});
-
-describe('applyAction: Hidden Options', () => {
-  const ctx = { midiChannel: 2 };
-
-  it.each([
     ['lAlt', 24, 10],
     ['spill', 25, 127],
     ['rAlt', 26, 99],
@@ -113,155 +77,383 @@ describe('applyAction: Hidden Options', () => {
     ['rEq', 29, 127],
     ['wetVolume', 30, 80],
     ['rampSpeed', 20, 5],
-    ['spread', 32, 1],
-    ['spread', 32, 2],
     ['spread', 32, 3],
-  ] as const)('%s sends CC %i = %i on MIDI channel 2', (id, cc, value) => {
-    const result = applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx);
-
-    expect(result.messages).toEqual([[0xb1, cc, value]]);
-    expect(result.state[id]).toBe(value);
-  });
-
-  it('sends Spread only as positions 1/2/3', () => {
-    const low = applyAction(defaultWorkingState(), { type: 'setParam', id: 'spread', value: 0 }, ctx);
-    const high = applyAction(defaultWorkingState(), { type: 'setParam', id: 'spread', value: 7 }, ctx);
-
-    expect(low.messages).toEqual([[0xb1, 32, 1]]);
-    expect(high.messages).toEqual([[0xb1, 32, 3]]);
-  });
-
-  it('starts from the pedal defaults: Spill and Glue off, EQ and Wet Volume at noon, Spread on Both', () => {
-    const state = defaultWorkingState();
-
-    expect([state.spill, state.glue]).toEqual([0, 0]);
-    expect([state.lEq, state.rEq, state.wetVolume]).toEqual([64, 64, 64]);
-    expect(state.spread).toBe(2);
-  });
-});
-
-describe('applyHold', () => {
-  const ctx = { midiChannel: 2 };
-
-  it.each([
-    ['L', true, 105, 127],
-    ['L', false, 105, 0],
-    ['R', true, 106, 127],
-    ['R', false, 106, 0],
-  ] as const)('%s Hold on=%s sends CC %i = %i', (channel, on, cc, value) => {
-    const result = applyHold(defaultPerformanceState(), { channel, on }, ctx);
-
-    expect(result.messages).toEqual([[0xb1, cc, value]]);
-    expect(result.performance[channel === 'L' ? 'lHold' : 'rHold']).toBe(on);
-  });
-
-  it('leaves the other Channel’s Hold alone', () => {
-    const result = applyHold({ ...defaultPerformanceState(), rHold: true }, { channel: 'L', on: true }, ctx);
-
-    expect(result.performance).toMatchObject({ lHold: true, rHold: true });
-  });
-});
-
-describe('tempo and Performance Controls', () => {
-  const ctx = { midiChannel: 2 };
-
-  it('Tap sends CC 93', () => {
-    expect(encodeTap(ctx)).toEqual([0xb1, 93, 127]);
-  });
-
-  it.each([
     ['lSubdivision', 53, 0],
     ['rSubdivision', 54, 9],
-    ['lSubdivision', 53, 12],
-  ] as const)('%s sends CC %i = %i', (id, cc, value) => {
-    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value }, ctx).messages).toEqual([[0xb1, cc, value]]);
+    ['clockListen', 51, 127],
+  ] as const)('%s sends CC %i = %i and lands in the Working State', (id, cc, value) => {
+    const result = dispatch(fresh(), set(id, value));
+
+    expect(result.messages).toEqual([[0xb1, cc, value]]);
+    expect(result.state.working[id]).toBe(value);
   });
 
-  it('has 13 subdivisions, double whole sending 12, and never sends above it', () => {
-    expect(PARAMS.lSubdivision.values).toHaveLength(13);
-    expect(PARAMS.lSubdivision.values.at(-1)).toEqual({ label: 'double whole', value: 12 });
-    expect(applyAction(defaultWorkingState(), { type: 'setParam', id: 'rSubdivision', value: 40 }, ctx).messages).toEqual([
-      [0xb1, 54, 12],
-    ]);
+  it('sends 3-position toggles only as positions 1/2/3', () => {
+    expect(dispatch(fresh(), set('lModeToggle', 0)).messages).toEqual([[0xb1, 21, 1]]);
+    expect(dispatch(fresh(), set('rModeToggle', 9)).messages).toEqual([[0xb1, 23, 3]]);
+    expect(dispatch(fresh(), set('spread', 7)).messages).toEqual([[0xb1, 32, 3]]);
+  });
+
+  it('sends switches only as 0 or 127', () => {
+    expect(dispatch(fresh(), set('lSwap', 1)).messages).toEqual([[0xb1, 74, 127]]);
+    expect(dispatch(fresh(), set('lFootswitch', 1)).messages).toEqual([[0xb1, 103, 127]]);
+  });
+
+  it('never sends a subdivision above double whole (12)', () => {
+    expect(dispatch(fresh(), set('rSubdivision', 40)).messages).toEqual([[0xb1, 54, 12]]);
   });
 
   it.each([
-    [true, 127],
-    [false, 0],
-  ])('Ramping on=%s sends CC 52 = %i', (on, value) => {
-    const result = applyRamping(defaultPerformanceState(), on, ctx);
+    ['lTimeTarget', 61],
+    ['lModifyTarget', 62],
+    ['blendTarget', 63],
+    ['rModifyTarget', 64],
+    ['rTimeTarget', 65],
+    ['bounce', 66],
+    ['sweep', 67],
+    ['polarity', 68],
+    ['miso', 71],
+    ['spreadDip', 72],
+    ['latch', 73],
+    ['lSwap', 74],
+    ['rSwap', 75],
+    ['unsync', 76],
+    ['trails', 77],
+    ['bank', 78],
+  ] as const)('dip %s sends CC %i = 127 on, 0 off', (id, cc) => {
+    const { messages, state } = run(fresh(), set(id, 1), set(id, 0));
 
-    expect(result.messages).toEqual([[0xb1, 52, value]]);
-    expect(result.performance.ramping).toBe(on);
+    expect(messages).toEqual([
+      [0xb1, cc, 127],
+      [0xb1, cc, 0],
+    ]);
+    expect(state.working[id]).toBe(0);
   });
 
-  it('Expression sends CC 100, clamped and rounded, and stays out of the Working State', () => {
-    expect(applyExpression(defaultPerformanceState(), 90, ctx)).toEqual({
-      performance: { ...defaultPerformanceState(), expression: 90 },
+  it.each([
+    ['lHold', 105, 127],
+    ['lHold', 105, 0],
+    ['rHold', 106, 127],
+    ['ramping', 52, 127],
+    ['ramping', 52, 0],
+  ] as const)('Performance Control %s sends CC %i = %i and lands in the Performance Controls', (id, cc, value) => {
+    const result = dispatch(fresh(), set(id, value));
+
+    expect(result.messages).toEqual([[0xb1, cc, value]]);
+    expect(result.state.performance[id]).toBe(value);
+    expect(result.state.working).toEqual(defaultWorkingState());
+  });
+
+  it('Hold is a level: any non-zero value engages it (127), and the other Channel’s Hold is left alone', () => {
+    const { state, messages } = run(fresh(), set('rHold', 127), set('lHold', 1));
+
+    expect(messages.at(-1)).toEqual([0xb1, 105, 127]);
+    expect(state.performance).toMatchObject({ lHold: 127, rHold: 127 });
+  });
+
+  it('Expression sends CC 100, clamped and rounded', () => {
+    expect(dispatch(fresh(), set('expression', 90))).toMatchObject({
+      state: { performance: { expression: 90 } },
       messages: [[0xb1, 100, 90]],
     });
-    expect(applyExpression(defaultPerformanceState(), 300, ctx).messages).toEqual([[0xb1, 100, 127]]);
-    expect(applyExpression(defaultPerformanceState(), 12.4, ctx).performance.expression).toBe(12);
+    expect(dispatch(fresh(), set('expression', 300)).messages).toEqual([[0xb1, 100, 127]]);
+    expect(dispatch(fresh(), set('expression', 12.4)).state.performance.expression).toBe(12);
   });
 
   it.each([
-    ['L', 112],
-    ['R', 113],
-    ['both', 114],
-  ] as const)('Random %s sends CC %i', (target, cc) => {
-    expect(encodeRandom(target, ctx)).toEqual([0xb1, cc, 127]);
+    [1, 127],
+    [0, 0],
+  ])('Dry Kill set to %i sends CC 57 = %i and lands in the Global Settings', (value, sent) => {
+    const result = dispatch(fresh(), set('dryKill', value));
+
+    expect(result.messages).toEqual([[0xb1, 57, sent]]);
+    expect(result.state.global.dryKill).toBe(sent);
   });
 
-  it('keeps Hold, Expression, Ramping and Tap out of Presets; subdivisions are saved', () => {
-    for (const id of ['lHold', 'rHold', 'expression', 'ramping', 'tap', 'randomL', 'randomR', 'randomBoth'] as const) {
-      expect(PARAMS[id].scope, id).toBe('performance');
+  it('a single edit never changes the Sync Status', () => {
+    for (const status of ['inSync', 'possiblyStale', 'unknown'] as const) {
+      const start = { ...fresh(), sync: { status, unknownModes: { L: status === 'unknown', R: false } } };
+
+      expect(dispatch(start, set('mix', 3)).state.sync).toEqual(start.sync);
     }
-    expect([PARAMS.lSubdivision.scope, PARAMS.rSubdivision.scope]).toEqual(['preset', 'preset']);
-    expect(Object.keys(defaultWorkingState())).not.toContain('expression');
   });
 });
 
-describe('Global Settings', () => {
-  const ctx = { midiChannel: 2 };
+describe('triggers', () => {
+  it('Tap sends CC 93 and changes nothing else', () => {
+    const result = dispatch(fresh(), { type: 'trigger', id: 'tap' });
 
-  it.each([
-    [true, 127],
-    [false, 0],
-  ])('Dry Kill on=%s sends CC 57 = %i', (on, value) => {
-    expect(encodeDryKill(on, ctx)).toEqual([0xb1, 57, value]);
+    expect(result.messages).toEqual([[0xb1, 93, 127]]);
+    expect(result.state).toEqual(fresh());
   });
 
-  it('Factory Reset sends CC 56 = 127', () => {
-    expect(encodeFactoryReset(ctx)).toEqual([0xb1, 56, 127]);
+  it.each([
+    ['randomL', 112, { L: true, R: false }],
+    ['randomR', 113, { L: false, R: true }],
+    ['randomBoth', 114, { L: true, R: true }],
+  ] as const)('%s sends CC %i and hides the Mode it picks: Unknown', (id, cc, unknownModes) => {
+    const result = dispatch(fresh(), { type: 'trigger', id });
+
+    expect(result.messages).toEqual([[0xb1, cc, 127]]);
+    expect(result.state.sync).toEqual({ status: 'unknown', unknownModes });
+  });
+
+  it('Factory Reset sends CC 56, empties the Slot Map and makes the Sync Status Possibly Stale', () => {
+    const stored = run(
+      fresh(),
+      { type: 'sendAllFinished' },
+      { type: 'store', slot: 9, origin: { presetId: null, name: 'Untitled' }, writtenAt: 'now' },
+    ).state;
+
+    const result = dispatch(stored, { type: 'trigger', id: 'factoryReset' });
+
+    expect(result.messages).toEqual([[0xb1, 56, 127]]);
+    expect(result.state.slotMap).toEqual({});
+    expect(result.state.sync.status).toBe('possiblyStale');
+  });
+
+  it('Random and Factory Reset keep the undo history', () => {
+    const edited = dispatch(fresh(), set('mix', 1)).state;
+
+    expect(dispatch(edited, { type: 'trigger', id: 'randomL' }).state.history).toEqual(edited.history);
+    expect(dispatch(edited, { type: 'trigger', id: 'factoryReset' }).state.history).toEqual(edited.history);
+  });
+});
+
+describe('undo/redo', () => {
+  it('undoes and redoes Working State edits, sending each result', () => {
+    const edited = run(fresh(), set('mix', 10), set('glue', 90)).state;
+
+    const undone = run(edited, { type: 'undo' }, { type: 'undo' });
+    expect(undone.state.working).toMatchObject({ mix: 64, glue: 0 });
+    expect(undone.messages).toEqual([
+      [0xb1, 28, 0],
+      [0xb1, 15, 64],
+    ]);
+
+    const redone = dispatch(undone.state, { type: 'redo' });
+    expect(redone.state.working.mix).toBe(10);
+    expect(redone.messages).toEqual([[0xb1, 15, 10]]);
+  });
+
+  it('records nothing for edits made with undoable: false, or for Performance Controls and Global Settings', () => {
+    const { state } = run(
+      fresh(),
+      { type: 'setParam', id: 'rFootswitch', value: 127, undoable: false },
+      set('lHold', 127),
+      set('expression', 9),
+      set('dryKill', 127),
+    );
+
+    expect(state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('records a gesture as one step', () => {
+    const { state } = run(fresh(), { type: 'beginGesture' }, set('mix', 10), set('mix', 20), { type: 'endGesture' });
+
+    expect(dispatch(state, { type: 'undo' }).messages).toEqual([[0xb1, 15, 64]]);
+  });
+
+  it('does nothing with nothing to undo or redo', () => {
+    expect(dispatch(fresh(), { type: 'undo' })).toEqual({ state: fresh(), messages: [] });
+    expect(dispatch(fresh(), { type: 'redo' })).toEqual({ state: fresh(), messages: [] });
+  });
+});
+
+describe('load', () => {
+  it('replaces the Working State and clears the history, Possibly Stale until Send All finishes; sends nothing itself', () => {
+    const working = { ...defaultWorkingState(), mix: 3 };
+    const start = run(fresh(), { type: 'sendAllFinished' }, set('glue', 5)).state;
+
+    const result = dispatch(start, { type: 'load', working });
+
+    expect(result).toMatchObject({ state: { working, history: EMPTY_HISTORY, sync: { status: 'possiblyStale' } }, messages: [] });
+  });
+});
+
+describe('Slots', () => {
+  const origin = { presetId: 'p1', name: 'Shimmer' };
+  /** Slot 9 stored with Mix at 100, then Mix moved on to 5. */
+  const withSlot9 = () =>
+    run(
+      fresh(),
+      set('mix', 100),
+      { type: 'sendAllFinished' },
+      { type: 'store', slot: 9, origin, writtenAt: '2026-10-07T00:00:00.000Z' },
+      set('mix', 5),
+    ).state;
+
+  it('storing sends CC 111 = n and records the Working State in the Slot Map', () => {
+    const start = run(fresh(), set('mix', 100)).state;
+    const result = dispatch(start, { type: 'store', slot: 9, origin, writtenAt: 'when' });
+
+    expect(result.messages).toEqual([[0xb1, 111, 9]]);
+    expect(result.state.slotMap[9]).toEqual({ slot: 9, snapshot: start.working, presetId: 'p1', name: 'Shimmer', writtenAt: 'when' });
+  });
+
+  it('records a store with no source Preset under its name only', () => {
+    const result = dispatch(fresh(), { type: 'store', slot: 3, origin: { presetId: null, name: 'Untitled' }, writtenAt: 'when' });
+
+    expect(result.state.slotMap[3]).not.toHaveProperty('presetId');
+  });
+
+  it('recalling a Slot the Slot Map knows sends PC n and makes its snapshot the Working State, In Sync', () => {
+    const result = dispatch({ ...withSlot9(), sync: { status: 'unknown', unknownModes: { L: true, R: true } } }, {
+      type: 'recall',
+      slot: 9,
+    });
+
+    expect(result.messages).toEqual([[0xc1, 9]]);
+    expect(result.state.working.mix).toBe(100);
+    expect(result.state.sync).toEqual({ status: 'inSync', unknownModes: { L: false, R: false } });
+    expect(result.state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('recalling a Slot the Slot Map doesn’t know leaves the Working State, Unknown with both Modes hidden', () => {
+    const start = withSlot9();
+    const result = dispatch(start, { type: 'recall', slot: 10 });
+
+    expect(result.messages).toEqual([[0xc1, 10]]);
+    expect(result.state.working).toEqual(start.working);
+    expect(result.state.sync).toEqual({ status: 'unknown', unknownModes: { L: true, R: true } });
+    expect(result.state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('Live sends PC 0, clears the history and makes the Sync Status Possibly Stale', () => {
+    const result = dispatch(withSlot9(), { type: 'live' });
+
+    expect(result.messages).toEqual([[0xc1, 0]]);
+    expect(result.state.sync.status).toBe('possiblyStale');
+    expect(result.state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('a recall leaves Global Settings alone', () => {
+    const start = dispatch(withSlot9(), set('dryKill', 127)).state;
+
+    expect(dispatch(start, { type: 'recall', slot: 9 }).state.global.dryKill).toBe(127);
+  });
+});
+
+describe('forward', () => {
+  const forward = (state: EditorState, bytes: number[]) => dispatch(state, { type: 'forward', bytes });
+
+  it.each([
+    ['a mapped CC', [0xb1, 15, 3]],
+    ['a toggle out of range', [0xb1, 21, 0]],
+    ['a CC on another MIDI channel', [0xb4, 15, 3]],
+    ['an unmapped CC', [0xb1, 1, 3]],
+    ['PC 0', [0xc1, 0]],
+    ['PC n', [0xc1, 9]],
+    ['PC 123', [0xc1, 123]],
+    ['Save to Slot', [0xb1, 111, 9]],
+    ['MIDI clock', [0xf8]],
+  ])('sends %s unchanged', (_, bytes) => {
+    expect(forward(fresh(), bytes).messages).toEqual([bytes]);
+  });
+
+  it('puts a forwarded CC in the slice its scope picks, as the pedal decodes it', () => {
+    let state = fresh();
+    state = forward(state, [0xb1, 21, 0]).state;
+    state = forward(state, [0xb1, 105, 1]).state;
+    state = forward(state, [0xb1, 100, 70]).state;
+    state = forward(state, [0xb1, 57, 9]).state;
+
+    expect(state.working.lModeToggle).toBe(1);
+    expect(state.performance).toMatchObject({ lHold: 127, expression: 70 });
+    expect(state.global.dryKill).toBe(127);
+  });
+
+  it('does not record a forwarded CC for undo', () => {
+    expect(forward(fresh(), [0xb1, 15, 3]).state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('changes nothing for messages the pedal ignores or can’t place', () => {
+    for (const bytes of [[0xb4, 15, 3], [0xb1, 1, 3], [0xc1, 123], [0xb1, 111, 0], [0xf8]]) {
+      expect(forward(fresh(), bytes).state, String(bytes)).toEqual(fresh());
+    }
+  });
+
+  it('PC 0 goes Live: Possibly Stale, history cleared', () => {
+    const start = run(fresh(), { type: 'sendAllFinished' }, set('mix', 1)).state;
+    const { state } = forward(start, [0xc1, 0]);
+
+    expect(state.sync.status).toBe('possiblyStale');
+    expect(state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('PC n recalls a Slot by the Slot Map: Unknown when it has no entry, its snapshot In Sync when it has', () => {
+    expect(forward(fresh(), [0xc1, 9]).state.sync.status).toBe('unknown');
+
+    const stored = run(
+      fresh(),
+      set('mix', 100),
+      { type: 'store', slot: 9, origin: { presetId: null, name: 'Untitled' }, writtenAt: 'when' },
+      set('mix', 5),
+    ).state;
+    const { state } = forward(stored, [0xc1, 9]);
+    expect(state.working.mix).toBe(100);
+    expect(state.sync.status).toBe('inSync');
+  });
+
+  it('a Random CC makes the Sync Status Unknown', () => {
+    expect(forward(fresh(), [0xb1, 113, 1]).state.sync).toEqual({ status: 'unknown', unknownModes: { L: false, R: true } });
+  });
+
+  it('Factory Reset empties the Slot Map', () => {
+    const stored = dispatch(fresh(), { type: 'store', slot: 9, origin: { presetId: null, name: 'x' }, writtenAt: 'when' }).state;
+
+    expect(forward(stored, [0xb1, 56, 1]).state.slotMap).toEqual({});
+  });
+
+  it('Save to Slot forgets that Slot, as the editor can’t know what the pedal held', () => {
+    const stored = dispatch(fresh(), { type: 'store', slot: 9, origin: { presetId: null, name: 'x' }, writtenAt: 'when' }).state;
+
+    expect(forward(stored, [0xb1, 111, 9]).state.slotMap).toEqual({});
+  });
+
+  it('reads on the Editor State’s MIDI channel', () => {
+    const start = dispatch(fresh(), { type: 'setMidiChannel', midiChannel: 5 }).state;
+
+    expect(forward(start, [0xb1, 15, 3]).state.working.mix).toBe(64);
+    expect(forward(start, [0xb4, 15, 3]).state.working.mix).toBe(3);
+  });
+});
+
+describe('MIDI channel', () => {
+  it('setMidiChannel sends nothing', () => {
+    const result = dispatch(fresh(), { type: 'setMidiChannel', midiChannel: 7 });
+
+    expect(result).toEqual({ state: { ...fresh(), global: { midiChannel: 7, dryKill: 0 } }, messages: [] });
   });
 
   it.each([
     [1, 0xc0],
     [5, 0xc4],
     [16, 0xcf],
-  ])('the MIDI channel wizard sends PC 0 on MIDI channel %i', (midiChannel, status) => {
-    expect(encodeMidiChannelSetup(midiChannel)).toEqual([status, 0]);
-  });
+  ])('the MIDI channel wizard sends PC 0 on MIDI channel %i, goes Live, and sends on it from then on', (midiChannel, status) => {
+    const start = run(fresh(), { type: 'sendAllFinished' }, set('mix', 1)).state;
+    const result = dispatch(start, { type: 'setPedalMidiChannel', midiChannel });
 
-  it('keeps Dry Kill and Factory Reset out of Presets; Clock Listen is saved per Slot (hardware check #8)', () => {
-    expect([PARAMS.dryKill.scope, PARAMS.factoryReset.scope]).toEqual(['global', 'global']);
-    expect(Object.keys(defaultWorkingState())).not.toContain('dryKill');
-    expect(PARAMS.clockListen.scope).toBe('preset');
-  });
-
-  it.each([
-    [127, 127],
-    [1, 127],
-    [0, 0],
-  ])('Clock Listen set to %i sends CC 51 = %i', (value, sent) => {
-    expect(applyAction(defaultWorkingState(), { type: 'setParam', id: 'clockListen', value }, ctx).messages).toEqual([
-      [0xb1, 51, sent],
-    ]);
+    expect(result.messages).toEqual([[status, 0]]);
+    expect(result.state.global.midiChannel).toBe(midiChannel);
+    expect(result.state.sync.status).toBe('possiblyStale');
+    expect(result.state.history).toEqual(EMPTY_HISTORY);
   });
 });
 
-describe('Send All', () => {
-  const ctx = { midiChannel: 2 };
+describe('connection and Send All', () => {
+  it('connecting makes the Sync Status Possibly Stale; a finished Send All makes it In Sync', () => {
+    const inSync = dispatch(fresh(), { type: 'sendAllFinished' });
+    expect(inSync).toMatchObject({ state: { sync: { status: 'inSync' } }, messages: [] });
+
+    expect(dispatch(inSync.state, { type: 'connected' })).toMatchObject({ state: { sync: { status: 'possiblyStale' } }, messages: [] });
+  });
+
+  it('a finished Send All makes the Modes known again', () => {
+    const { state } = run(fresh(), { type: 'trigger', id: 'randomBoth' }, { type: 'sendAllFinished' });
+
+    expect(state.sync.unknownModes).toEqual({ L: false, R: false });
+  });
 
   it('sends every Working State control once, in order dips → toggles → Hidden Options → knobs → footswitches → subdivisions', () => {
     const groups = sendAllOrder().map((id) => PARAMS[id].group);
@@ -273,9 +465,10 @@ describe('Send All', () => {
   });
 
   it('encodes the Working State as CCs on the MIDI channel, in Send All order', () => {
-    const state = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127, glue: 90, spread: 3 };
+    const working = { ...defaultWorkingState(), mix: 100, lSwap: 127, routing: 2, lFootswitch: 127, glue: 90, spread: 3 };
+    const state = { ...fresh(), working, global: { midiChannel: 2, dryKill: 0 } };
 
-    expect(encodeSendAll(state, ctx)).toEqual([
+    expect(encodeSendAll(state)).toEqual([
       ...[61, 62, 63, 64, 65, 66, 67, 68].map((cc) => [0xb1, cc, 0]), // Ramp / Expression targets
       [0xb1, 71, 0], // Miso
       [0xb1, 72, 0], // Spread dip
@@ -316,68 +509,31 @@ describe('Send All', () => {
   });
 });
 
-describe('dip switches', () => {
-  const ctx = { midiChannel: 2 };
+describe('the MIDI map', () => {
+  it('starts from the pedal defaults: Spill and Glue off, EQ and Wet Volume at noon, Spread on Both', () => {
+    const state = defaultWorkingState();
 
-  it.each([
-    ['lTimeTarget', 61],
-    ['lModifyTarget', 62],
-    ['blendTarget', 63],
-    ['rModifyTarget', 64],
-    ['rTimeTarget', 65],
-    ['bounce', 66],
-    ['sweep', 67],
-    ['polarity', 68],
-    ['miso', 71],
-    ['spreadDip', 72],
-    ['latch', 73],
-    ['lSwap', 74],
-    ['rSwap', 75],
-    ['unsync', 76],
-    ['trails', 77],
-    ['bank', 78],
-  ] as const)('%s sends CC %i = 127 on, 0 off, and is saved with Presets', (id, cc) => {
-    const on = applyAction(defaultWorkingState(), { type: 'setParam', id, value: 1 }, ctx);
-    const off = applyAction(on.state, { type: 'setParam', id, value: 0 }, ctx);
+    expect([state.spill, state.glue]).toEqual([0, 0]);
+    expect([state.lEq, state.rEq, state.wetVolume]).toEqual([64, 64, 64]);
+    expect(state.spread).toBe(2);
+  });
 
-    expect(on.messages).toEqual([[0xb1, cc, 127]]);
-    expect(off.messages).toEqual([[0xb1, cc, 0]]);
-    expect(PARAMS[id].scope).toBe('preset');
+  it('has 13 subdivisions, double whole sending 12', () => {
+    expect(PARAMS.lSubdivision.values).toHaveLength(13);
+    expect(PARAMS.lSubdivision.values.at(-1)).toEqual({ label: 'double whole', value: 12 });
+  });
+
+  it('keeps Performance Controls and Global Settings out of Presets; subdivisions and Clock Listen are saved', () => {
+    for (const id of ['lHold', 'rHold', 'expression', 'ramping', 'tap', 'randomL', 'randomR', 'randomBoth'] as const) {
+      expect(PARAMS[id].scope, id).toBe('performance');
+    }
+    expect([PARAMS.dryKill.scope, PARAMS.factoryReset.scope]).toEqual(['global', 'global']);
+    expect([PARAMS.lSubdivision.scope, PARAMS.rSubdivision.scope, PARAMS.clockListen.scope]).toEqual(['preset', 'preset', 'preset']);
+    for (const id of ['expression', 'ramping', 'dryKill']) expect(Object.keys(defaultWorkingState())).not.toContain(id);
   });
 
   it('names Sweep B/T and Polarity F/R', () => {
     expect(PARAMS.sweep.values.map((v) => v.label)).toEqual(['B', 'T']);
     expect(PARAMS.polarity.values.map((v) => v.label)).toEqual(['F', 'R']);
-  });
-});
-
-describe('tempo, Slots and Performance Controls', () => {
-  const ctx = { midiChannel: 2 };
-
-  it.each([
-    ['lSubdivision', 53],
-    ['rSubdivision', 54],
-  ] as const)('%s sends CC %i with the 13-value enum, double whole as 12', (id, cc) => {
-    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value: 0 }, ctx).messages).toEqual([[0xb1, cc, 0]]);
-    expect(applyAction(defaultWorkingState(), { type: 'setParam', id, value: 40 }, ctx).messages).toEqual([[0xb1, cc, 12]]);
-    expect(PARAMS[id].values.at(12)?.label).toBe('double whole');
-  });
-
-  it('Ramping On sends CC 52 = 127 and Off sends 0, outside the Working State', () => {
-    const on = applyRamping(defaultPerformanceState(), true, ctx);
-
-    expect(on.messages).toEqual([[0xb1, 52, 127]]);
-    expect(on.performance.ramping).toBe(true);
-    expect(applyRamping(on.performance, false, ctx).messages).toEqual([[0xb1, 52, 0]]);
-    expect(Object.keys(defaultWorkingState())).not.toContain('ramping');
-  });
-
-  it('Tap sends CC 93', () => {
-    expect(encodeTap(ctx)).toEqual([0xb1, 93, 127]);
-  });
-
-  it('recalls Slot n with PC n and stores it with CC 111 = n', () => {
-    expect(encodeRecall(5, ctx)).toEqual([0xc1, 5]);
-    expect(encodeStore(122, ctx)).toEqual([0xb1, 111, 122]);
   });
 });

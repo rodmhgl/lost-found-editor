@@ -302,7 +302,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       folderName: null,
       presets: [],
       problems: [],
-      source: { presetId: null, name: UNTITLED, params: editor.getState().working },
+      source: { presetId: null, name: UNTITLED, params: editor.getState().editor.working },
       backupCheckedAt: deps.backupLog.load(),
       importReport: null,
       conflicts: [],
@@ -370,7 +370,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       async saveAs(input) {
         const name = validName(input);
         const now = deps.now();
-        const params = editor.getState().working;
+        const params = editor.getState().editor.working;
         const preset: Preset = { id: deps.newId(), name, notes: '', createdAt: now, modifiedAt: now, params };
         await addFile(preset);
         set({ source: sourceOf(preset) });
@@ -389,7 +389,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
         const { presetId } = get().source;
         const old = get().presets.find((p) => p.preset.id === presetId);
         if (!old) return false;
-        const params = editor.getState().working;
+        const params = editor.getState().editor.working;
         await rewrite(old, { ...old.preset, params, modifiedAt: deps.now() });
         set({ source: { ...get().source, params } });
         return true;
@@ -418,14 +418,14 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       },
       recallSlot(slot) {
         editor.getState().recallSlot(slot);
-        const info = slotInfo(editor.getState().slotMap, get().presets, slot);
+        const info = slotInfo(editor.getState().editor.slotMap, get().presets, slot);
         if (!info) return;
         // Compared against the Preset as it is now, so Save can't quietly put back the older snapshot.
         const params = info.preset?.params ?? info.entry.snapshot;
         set({ source: { presetId: info.preset?.id ?? null, name: info.name, params } });
       },
       async reStoreSlot(slot) {
-        const presetId = editor.getState().slotMap[slot]?.presetId;
+        const presetId = editor.getState().editor.slotMap[slot]?.presetId;
         if (!presetId) throw new Error('That Slot has no Preset to re-store');
         const { preset } = entry(presetId);
         set({ source: sourceOf(preset) });
@@ -570,7 +570,7 @@ if (!folderAccessAvailable && typeof indexedDB !== 'undefined') {
 /** Whether the app's Working State has been edited since it was recalled or saved. */
 export function useWorkingStateModified(): boolean {
   const source = useLibraryStore((s) => s.source);
-  return useEditorStore((s) => isModified(s.working, source));
+  return useEditorStore((s) => isModified(s.editor.working, source));
 }
 
 /** What the Slot Map says a Slot holds, named and checked against its linked Preset. */

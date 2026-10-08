@@ -554,6 +554,24 @@ export type PresetParamId = {
   [K in ParamId]: (typeof PARAMS)[K]['scope'] extends 'preset' ? K : never;
 }[ParamId];
 
+/** Params with a value the editor holds: every one but the triggers, which only fire. */
+export type SettableParamId = {
+  [K in ParamId]: (typeof PARAMS)[K]['kind'] extends 'trigger' ? never : K;
+}[ParamId];
+
+/** Params any value fires (Tap, Random, Factory Reset): they hold no value. */
+export type TriggerParamId = Exclude<ParamId, SettableParamId>;
+
+/** Performance Controls with a value: Hold, Ramping and Expression. */
+export type PerformanceParamId = {
+  [K in SettableParamId]: (typeof PARAMS)[K]['scope'] extends 'performance' ? K : never;
+}[SettableParamId];
+
+/** Global Settings sent as a CC: Dry Kill. */
+export type GlobalParamId = {
+  [K in SettableParamId]: (typeof PARAMS)[K]['scope'] extends 'global' ? K : never;
+}[SettableParamId];
+
 const byCc = new Map<number, ParamDef>(Object.values(PARAMS).map((p) => [p.cc, p]));
 
 /** The raw controls belonging to each Channel. */
@@ -576,6 +594,11 @@ export function randomTargetOf(id: string): RandomTarget | undefined {
 /** How the pedal reads an on/off control: 0 = off, ≥1 = on. */
 export function isOn(value: number): boolean {
   return value >= 1;
+}
+
+/** The value that turns an on/off control on (its max) or off (its min). */
+export function switchValue(param: ParamDef, on: boolean): number {
+  return on ? param.max : param.min;
 }
 
 /**

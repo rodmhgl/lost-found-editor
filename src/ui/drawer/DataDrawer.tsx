@@ -15,7 +15,7 @@ const TABS: { id: DrawerTab; label: string }[] = [
 /** A slide-over with the parameter table, the MIDI Monitor, the Slot Map and the Library. Inert while closed. */
 export function DataDrawer() {
   const { drawerOpen, drawerTab, showTab, closeDrawer } = useLayoutStore();
-  const working = useEditorStore((s) => s.working);
+  const working = useEditorStore((s) => s.editor.working);
   const setParam = useEditorStore((s) => s.setParam);
   const sentCount = useEditorStore((s) => s.sent.length);
 

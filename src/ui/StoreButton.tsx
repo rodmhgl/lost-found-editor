@@ -10,7 +10,7 @@ import { useArmedConfirm } from './useArmedConfirm';
 export function StoreButton({ slot, label, className }: { slot: number; label: string; className?: string }) {
   const storeSlot = useLibraryStore((s) => s.storeSlot);
   const sendingAll = useEditorStore((s) => s.sendingAll);
-  const slotMap = useEditorStore((s) => s.slotMap);
+  const slotMap = useEditorStore((s) => s.editor.slotMap);
   const presets = useLibraryStore((s) => s.presets);
   const info = slotInfo(slotMap, presets, slot);
   // Arming is for one Slot only.

@@ -1,108 +1,236 @@
 import { controlChange, programChange, type MidiMessage } from '../midi/encode';
 import {
-  CHANNEL_PARAMS,
   LIVE_PROGRAM,
   PARAMS,
-  RANDOM_PARAMS,
   SAVE_TO_SLOT_CC,
   clampToParam,
+  randomTargetOf,
   type ParamDef,
   type PresetParamId,
-  type RandomTarget,
+  type SettableParamId,
+  type TriggerParamId,
 } from '../midi/map';
-import type { Channel } from './derive';
-import type { PerformanceState, WorkingState } from './state';
+import * as history from './history';
+import { readMessage } from './pedalReading';
+import { EMPTY_SLOT_MAP, forgetSlot, recordStore, type SlotMap, type SlotOrigin } from './slotMap';
+import { INITIAL_SYNC_STATUS, NO_UNKNOWN_MODES, nextSync, type SyncEvent, type SyncState } from './sync';
+import {
+  defaultGlobalSettings,
+  defaultPerformanceState,
+  defaultWorkingState,
+  type GlobalSettings,
+  type PerformanceState,
+  type WorkingState,
+} from './state';
 
-export type Action = { type: 'setParam'; id: PresetParamId; value: number };
+// The editor core (SPEC.md §6): every change to the Editor State is one pure transition, which also says what MIDI
+// to send. The store only applies it and does the sending.
 
-export type CoreContext = { midiChannel: number };
+/** Everything the editor believes about and controls on the pedal. */
+export type EditorState = {
+  working: WorkingState;
+  performance: PerformanceState;
+  global: GlobalSettings;
+  sync: SyncState;
+  /** What the editor believes each Slot holds: what it last stored there. Never confirmed by the pedal. */
+  slotMap: SlotMap;
+  /** Undo/redo for Working State edits. */
+  history: history.History;
+};
 
-export type CoreResult = { state: WorkingState; messages: MidiMessage[] };
+export type EditorAction =
+  /** Any param that holds a value; its scope picks the slice. Working State edits are undoable unless `undoable: false`. */
+  | { type: 'setParam'; id: SettableParamId; value: number; undoable?: boolean }
+  /** Tap, a pedal Random trigger or Factory Reset. */
+  | { type: 'trigger'; id: TriggerParamId }
+  /** Starts a knob drag: every edit until `endGesture` undoes as one step. */
+  | { type: 'beginGesture' }
+  | { type: 'endGesture' }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  /** A whole new Working State (a recalled Preset, or New). Sends nothing: the store follows it with Send All. */
+  | { type: 'load'; working: WorkingState }
+  /** PC n. */
+  | { type: 'recall'; slot: number }
+  /** PC 0. */
+  | { type: 'live' }
+  /** Save to Slot, CC 111 = n. Send All first, so the pedal holds the Working State. */
+  | { type: 'store'; slot: number; origin: SlotOrigin; writtenAt: string }
+  /** MIDI from elsewhere (Raw MIDI, later Pass-through): sent unchanged, followed as the pedal would read it. */
+  | { type: 'forward'; bytes: MidiMessage }
+  /** The MIDI channel the editor sends on. Sends nothing. */
+  | { type: 'setMidiChannel'; midiChannel: number }
+  /** The MIDI channel wizard's last step: PC 0 on the new MIDI channel sets the pedal to it, going Live. */
+  | { type: 'setPedalMidiChannel'; midiChannel: number }
+  /** The selected output has just become reachable. */
+  | { type: 'connected' }
+  /** Send All has transmitted the whole Working State. */
+  | { type: 'sendAllFinished' };
 
-/** The domain core: Working State + action → new Working State + MIDI to send. */
-export function applyAction(state: WorkingState, action: Action, ctx: CoreContext): CoreResult {
-  const param = PARAMS[action.id];
-  const next = { ...state, [action.id]: clampToParam(param, action.value) };
-  return { state: next, messages: [encodeParam(next, action.id, ctx)] };
-}
+export type CoreResult = { state: EditorState; messages: MidiMessage[] };
 
-/** One Working State control as the CC that sets it on the pedal. */
-export function encodeParam(state: WorkingState, id: PresetParamId, ctx: CoreContext): MidiMessage {
-  return controlChange(ctx.midiChannel, PARAMS[id].cc, state[id]);
-}
-
-export type HoldAction = { channel: Channel; on: boolean };
-
-export type PerformanceResult = { performance: PerformanceState; messages: MidiMessage[] };
-
-/** Hold is a level over MIDI: ≥1 engages it until 0 releases it (SPEC.md §4.4). Never touches the Working State. */
-export function applyHold(performance: PerformanceState, action: HoldAction, ctx: CoreContext): PerformanceResult {
-  const param = PARAMS[CHANNEL_PARAMS[action.channel].hold];
+export function initialEditorState(): EditorState {
   return {
-    performance: { ...performance, [param.id]: action.on },
-    messages: [controlChange(ctx.midiChannel, param.cc, action.on ? param.max : param.min)],
+    working: defaultWorkingState(),
+    performance: defaultPerformanceState(),
+    global: defaultGlobalSettings(),
+    sync: { status: INITIAL_SYNC_STATUS, unknownModes: NO_UNKNOWN_MODES },
+    slotMap: EMPTY_SLOT_MAP,
+    history: history.EMPTY_HISTORY,
   };
 }
 
-/** Ramping is a level: On (127) lets the ramp run, Off (0) stops it (SPEC.md §4.6). Never touches the Working State. */
-export function applyRamping(performance: PerformanceState, on: boolean, ctx: CoreContext): PerformanceResult {
-  const param = PARAMS.ramping;
-  return {
-    performance: { ...performance, ramping: on },
-    messages: [controlChange(ctx.midiChannel, param.cc, on ? param.max : param.min)],
+/** The Editor State after `action`, and the MIDI to send for it. */
+export function dispatch(state: EditorState, action: EditorAction): CoreResult {
+  const cc = (param: ParamDef, value: number) => controlChange(state.global.midiChannel, param.cc, value);
+  const pc = (program: number) => programChange(state.global.midiChannel, program);
+
+  switch (action.type) {
+    case 'setParam': {
+      const param = PARAMS[action.id];
+      const next = setParam(state, action.id, action.value, action.undoable ?? true);
+      return { state: next, messages: [cc(param, valueOf(next, action.id))] };
+    }
+    case 'trigger': {
+      const param = PARAMS[action.id];
+      return { state: fire(state, action.id), messages: [cc(param, param.default)] };
+    }
+    case 'beginGesture':
+      return { state: { ...state, history: history.beginGesture(state.history) }, messages: [] };
+    case 'endGesture':
+      return { state: { ...state, history: history.endGesture(state.history) }, messages: [] };
+    case 'undo':
+    case 'redo': {
+      const move = action.type === 'undo' ? history.undo(state.history) : history.redo(state.history);
+      if (!move) return { state, messages: [] };
+      let next = { ...state, history: move.history };
+      const messages: MidiMessage[] = [];
+      for (const [id, value] of Object.entries(move.values) as [PresetParamId, number][]) {
+        next = setParam(next, id, value, false);
+        messages.push(cc(PARAMS[id], next.working[id]));
+      }
+      return { state: next, messages };
+    }
+    case 'load':
+      // Earlier steps belong to another state. Until Send All finishes, the pedal still holds some of the old one.
+      return { state: sync({ ...state, working: action.working, history: history.EMPTY_HISTORY }, 'loaded'), messages: [] };
+    case 'recall':
+      return { state: recall(state, action.slot), messages: [pc(action.slot)] };
+    case 'live':
+      return { state: live(state), messages: [pc(LIVE_PROGRAM)] };
+    case 'store': {
+      const { slot, origin, writtenAt } = action;
+      const entry = {
+        slot,
+        snapshot: state.working,
+        ...(origin.presetId !== null && { presetId: origin.presetId }),
+        name: origin.name,
+        writtenAt,
+      };
+      return { state: { ...state, slotMap: recordStore(state.slotMap, entry) }, messages: [controlChange(state.global.midiChannel, SAVE_TO_SLOT_CC, slot)] };
+    }
+    case 'forward':
+      return { state: follow(state, action.bytes), messages: [action.bytes] };
+    case 'setMidiChannel':
+      return { state: withMidiChannel(state, action.midiChannel), messages: [] };
+    case 'setPedalMidiChannel':
+      // PC 0 is Live, so it sets the MIDI channel without recalling a Slot (SPEC.md §4.7).
+      return {
+        state: live(withMidiChannel(state, action.midiChannel)),
+        messages: [programChange(action.midiChannel, LIVE_PROGRAM)],
+      };
+    case 'connected':
+      // The pedal may hold anything.
+      return { state: sync(state, 'reconnect'), messages: [] };
+    case 'sendAllFinished':
+      return { state: sync(state, 'sendAll'), messages: [] };
+  }
+}
+
+/** The forwarded message's effect on the Editor State: whatever the pedal does with it. */
+function follow(state: EditorState, bytes: MidiMessage): EditorState {
+  const reading = readMessage(bytes, state.global.midiChannel);
+  switch (reading.kind) {
+    case 'param':
+      return setParam(state, reading.id, reading.value, false);
+    case 'trigger':
+      return fire(state, reading.id);
+    case 'recall':
+      return recall(state, reading.slot);
+    case 'live':
+      return live(state);
+    case 'store':
+      // The editor can't be sure what the pedal held, so it no longer knows what the Slot does.
+      return { ...state, slotMap: forgetSlot(state.slotMap, reading.slot) };
+    case 'ignored':
+    case 'unmapped':
+    case 'noSuchSlot':
+    case 'unknown':
+      return state;
+  }
+}
+
+function setParam(state: EditorState, id: SettableParamId, value: number, undoable: boolean): EditorState {
+  const param: ParamDef = PARAMS[id];
+  const v = clampToParam(param, value);
+  switch (param.scope) {
+    case 'preset': {
+      const presetId = id as PresetParamId;
+      const before = state.working[presetId];
+      const next = sync({ ...state, working: { ...state.working, [presetId]: v } }, 'edit');
+      return undoable ? { ...next, history: history.record(state.history, presetId, before, v) } : next;
+    }
+    case 'performance':
+      return { ...state, performance: { ...state.performance, [id]: v } };
+    case 'global':
+      return { ...state, global: { ...state.global, [id]: v } };
+  }
+}
+
+function valueOf(state: EditorState, id: SettableParamId): number {
+  const slices: Record<ParamDef['scope'], Record<string, number>> = {
+    preset: state.working,
+    performance: state.performance,
+    global: state.global,
   };
+  return slices[PARAMS[id].scope][id]!;
 }
 
-/** Expression moves the Ramp / Expression targets like a pedal (SPEC.md §4.6). Never touches the Working State. */
-export function applyExpression(performance: PerformanceState, value: number, ctx: CoreContext): PerformanceResult {
-  const param = PARAMS.expression;
-  const expression = clampToParam(param, value);
-  return { performance: { ...performance, expression }, messages: [controlChange(ctx.midiChannel, param.cc, expression)] };
-}
-
-/** A pedal Random trigger: any value fires it, so it sends 127. */
-export function encodeRandom(target: RandomTarget, ctx: CoreContext): MidiMessage {
-  const param = PARAMS[RANDOM_PARAMS[target]];
-  return controlChange(ctx.midiChannel, param.cc, param.default);
-}
-
-/** Tap Tempo is a trigger: any value counts as a tap, so it sends 127. */
-export function encodeTap(ctx: CoreContext): MidiMessage {
-  return controlChange(ctx.midiChannel, PARAMS.tap.cc, PARAMS.tap.default);
-}
-
-/** Recalls Slot n with PC n; PC 0 is Live (SPEC.md §4.7). */
-export function encodeRecall(slot: number, ctx: CoreContext): MidiMessage {
-  return programChange(ctx.midiChannel, slot);
-}
-
-/** PC 0: the pedal goes Live, following its physical knobs and toggles at once (hardware check #15). */
-export function encodeLive(ctx: CoreContext): MidiMessage {
-  return programChange(ctx.midiChannel, LIVE_PROGRAM);
-}
-
-/** Stores the pedal's current state into Slot n. Send All first, so the pedal holds the Working State. */
-export function encodeStore(slot: number, ctx: CoreContext): MidiMessage {
-  return controlChange(ctx.midiChannel, SAVE_TO_SLOT_CC, slot);
-}
-
-/** Dry Kill is a Global Setting: sent on its own, never in Send All or a Preset. */
-export function encodeDryKill(on: boolean, ctx: CoreContext): MidiMessage {
-  const param = PARAMS.dryKill;
-  return controlChange(ctx.midiChannel, param.cc, on ? param.max : param.min);
-}
-
-/** Factory Reset erases every Slot; any value fires it, so it sends 127. The UI confirms first. */
-export function encodeFactoryReset(ctx: CoreContext): MidiMessage {
-  return controlChange(ctx.midiChannel, PARAMS.factoryReset.cc, PARAMS.factoryReset.default);
+function fire(state: EditorState, id: TriggerParamId): EditorState {
+  const random = randomTargetOf(id);
+  // The pedal picks a Mode the editor can't see.
+  if (random) return sync(state, { random });
+  // The pedal has erased every Slot.
+  if (id === PARAMS.factoryReset.id) return sync({ ...state, slotMap: EMPTY_SLOT_MAP }, 'factoryReset');
+  return state;
 }
 
 /**
- * Powered up holding both footswitches, the pedal adopts the MIDI channel of the first Program Change it
- * receives (SPEC.md §4.7). PC 0 is Live, so it sets the MIDI channel without recalling a Slot.
+ * The pedal has recalled `slot`: the Slot Map's snapshot if it knows one. Earlier steps belong to the state the
+ * recalled Slot replaced, so undoing one would send a single CC into it and leave a mix of two states.
  */
-export function encodeMidiChannelSetup(midiChannel: number): MidiMessage {
-  return programChange(midiChannel, LIVE_PROGRAM);
+function recall(state: EditorState, slot: number): EditorState {
+  const entry = state.slotMap[slot];
+  const working = entry?.snapshot ?? state.working;
+  return sync({ ...state, working, history: history.EMPTY_HISTORY }, entry ? 'recallKnown' : 'recallUnknown');
+}
+
+/** The pedal follows its physical controls, which replace its whole state, so earlier steps no longer apply. */
+function live(state: EditorState): EditorState {
+  return sync({ ...state, history: history.EMPTY_HISTORY }, 'live');
+}
+
+function sync(state: EditorState, event: SyncEvent): EditorState {
+  return { ...state, sync: nextSync(state.sync, event) };
+}
+
+function withMidiChannel(state: EditorState, midiChannel: number): EditorState {
+  return { ...state, global: { ...state.global, midiChannel } };
+}
+
+/** One Working State control as the CC that sets it on the pedal. */
+export function encodeParam(state: EditorState, id: PresetParamId): MidiMessage {
+  return controlChange(state.global.midiChannel, PARAMS[id].cc, state.working[id]);
 }
 
 /** Send All goes group by group in this order (SPEC.md §5.1). */
@@ -115,6 +243,6 @@ export function sendAllOrder(): PresetParamId[] {
 }
 
 /** The full Working State as MIDI, in Send All order. */
-export function encodeSendAll(state: WorkingState, ctx: CoreContext): MidiMessage[] {
-  return sendAllOrder().map((id) => encodeParam(state, id, ctx));
+export function encodeSendAll(state: EditorState): MidiMessage[] {
+  return sendAllOrder().map((id) => encodeParam(state, id));
 }

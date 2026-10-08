@@ -17,7 +17,7 @@ function storedSummary({ entry, preset }: SlotInfo): string {
 export function SlotsTab() {
   const selectedSlot = useEditorStore((s) => s.selectedSlot);
   const selectSlot = useEditorStore((s) => s.selectSlot);
-  const slotMap = useEditorStore((s) => s.slotMap);
+  const slotMap = useEditorStore((s) => s.editor.slotMap);
   const sendingAll = useEditorStore((s) => s.sendingAll);
   const presets = useLibraryStore((s) => s.presets);
   const recallSlot = useLibraryStore((s) => s.recallSlot);

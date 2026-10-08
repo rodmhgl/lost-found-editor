@@ -123,10 +123,14 @@ describe('picking a Library folder', () => {
   });
 });
 
+function markInSync() {
+  editor.setState((s) => ({ editor: { ...s.editor, sync: { ...s.editor.sync, status: 'inSync' } } }));
+}
+
 /** What the editor shows for the Working State: its name, with "•" when modified. */
 function workingLabel() {
   const { source } = library.getState();
-  return `${source.name}${isModified(editor.getState().working, source) ? ' •' : ''}`;
+  return `${source.name}${isModified(editor.getState().editor.working, source) ? ' •' : ''}`;
 }
 
 describe('Save As', () => {
@@ -186,9 +190,9 @@ describe('the modified marker', () => {
 
   it('ignores Global Settings and Performance Controls', async () => {
     await setup(memoryFolder().folder);
-    editor.getState().setDryKill(true);
-    editor.getState().setHold('L', true);
-    editor.getState().setExpression(20);
+    editor.getState().setParam('dryKill', 127);
+    editor.getState().setParam('lHold', 127);
+    editor.getState().setParam('expression', 20);
     expect(workingLabel()).toBe('Untitled');
   });
 });
@@ -202,33 +206,34 @@ describe('recalling a Preset', () => {
 
     await library.getState().recall(shimmer.id);
 
-    expect(editor.getState().working).toEqual(shimmer.params);
+    expect(editor.getState().editor.working).toEqual(shimmer.params);
     expect(workingLabel()).toBe('Shimmer Tape');
     const pedal = virtualPedal.getSnapshot().state;
     expect(pedal).toMatchObject({ lModify: 90, routing: 2, lSwap: 127, rFootswitch: 127, mix: 64 });
-    expect(editor.getState().syncStatus).toBe('inSync');
+    expect(editor.getState().editor.sync.status).toBe('inSync');
   });
 
   it('is Possibly Stale until its Send All has finished', async () => {
     const shimmer = preset('Shimmer Tape', { mix: 99 });
     await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
-    editor.setState({ syncStatus: 'inSync' });
+    markInSync();
 
     const recalled = library.getState().recall(shimmer.id);
-    expect(editor.getState().syncStatus).toBe('possiblyStale');
+    expect(editor.getState().editor.sync.status).toBe('possiblyStale');
     await recalled;
-    expect(editor.getState().syncStatus).toBe('inSync');
+    expect(editor.getState().editor.sync.status).toBe('inSync');
   });
 
   it('leaves the pedal Possibly Stale when the output is unplugged', async () => {
     const shimmer = preset('Shimmer Tape', { mix: 99 });
     await setup(memoryFolder({ 's.lfpreset.json': serializePreset(shimmer) }).folder);
-    editor.setState({ outputId: 'gone', syncStatus: 'inSync' });
+    editor.setState({ outputId: 'gone' });
+    markInSync();
 
     await library.getState().recall(shimmer.id);
 
-    expect(editor.getState().working.mix).toBe(99);
-    expect(editor.getState().syncStatus).toBe('possiblyStale');
+    expect(editor.getState().editor.working.mix).toBe(99);
+    expect(editor.getState().editor.sync.status).toBe('possiblyStale');
   });
 });
 
@@ -240,7 +245,7 @@ describe('New', () => {
 
     await library.getState().newWorkingState();
 
-    expect(editor.getState().working).toEqual(defaultWorkingState());
+    expect(editor.getState().editor.working).toEqual(defaultWorkingState());
     expect(workingLabel()).toBe('Untitled');
     expect(virtualPedal.getSnapshot().state.blend).toBe(defaultWorkingState().blend);
   });
@@ -367,7 +372,7 @@ describe('Slots', () => {
 
     expect(await library.getState().storeSlot(9)).toBe(true);
 
-    expect(editor.getState().slotMap[9]).toMatchObject({
+    expect(editor.getState().editor.slotMap[9]).toMatchObject({
       presetId: shimmer.id,
       name: 'Shimmer Tape',
       snapshot: shimmer.params,
@@ -379,8 +384,8 @@ describe('Slots', () => {
 
     await library.getState().storeSlot(9);
 
-    expect(editor.getState().slotMap[9]).toMatchObject({ name: 'Untitled' });
-    expect(editor.getState().slotMap[9]).not.toHaveProperty('presetId');
+    expect(editor.getState().editor.slotMap[9]).toMatchObject({ name: 'Untitled' });
+    expect(editor.getState().editor.slotMap[9]).not.toHaveProperty('presetId');
   });
 
   it('recalling a known Slot makes the Working State belong to its Preset, unmodified', async () => {
@@ -393,8 +398,8 @@ describe('Slots', () => {
     library.getState().recallSlot(9);
 
     expect(library.getState().source).toEqual({ presetId: shimmer.id, name: 'Shimmer Tape', params: shimmer.params });
-    expect(isModified(editor.getState().working, library.getState().source)).toBe(false);
-    expect(editor.getState().syncStatus).toBe('inSync');
+    expect(isModified(editor.getState().editor.working, library.getState().source)).toBe(false);
+    expect(editor.getState().editor.sync.status).toBe('inSync');
   });
 
   it('recalling a Slot whose Preset has changed since shows the Working State as modified from it', async () => {
@@ -407,9 +412,9 @@ describe('Slots', () => {
 
     library.getState().recallSlot(9);
 
-    expect(editor.getState().working.mix).toBe(20);
+    expect(editor.getState().editor.working.mix).toBe(20);
     expect(library.getState().source).toMatchObject({ presetId: shimmer.id, params: { mix: 99 } });
-    expect(isModified(editor.getState().working, library.getState().source)).toBe(true);
+    expect(isModified(editor.getState().editor.working, library.getState().source)).toBe(true);
   });
 
   it('recalling an unknown Slot leaves the Working State and its Preset alone', async () => {
@@ -421,7 +426,7 @@ describe('Slots', () => {
     library.getState().recallSlot(9);
 
     expect(library.getState().source).toBe(source);
-    expect(editor.getState().syncStatus).toBe('unknown');
+    expect(editor.getState().editor.sync.status).toBe('unknown');
   });
 
   it('a stored Slot outlives its Preset, keeping the name it was stored with', async () => {
@@ -434,8 +439,8 @@ describe('Slots', () => {
 
     library.getState().recallSlot(9);
 
-    expect(editor.getState().working.mix).toBe(20);
-    expect(editor.getState().syncStatus).toBe('inSync');
+    expect(editor.getState().editor.working.mix).toBe(20);
+    expect(editor.getState().editor.sync.status).toBe('inSync');
     expect(library.getState().source).toMatchObject({ presetId: null, name: 'Shimmer Tape' });
   });
 
@@ -450,8 +455,8 @@ describe('Slots', () => {
 
     expect(await library.getState().reStoreSlot(9)).toBe(true);
 
-    expect(editor.getState().working.mix).toBe(99);
-    expect(editor.getState().slotMap[9]?.snapshot.mix).toBe(99);
+    expect(editor.getState().editor.working.mix).toBe(99);
+    expect(editor.getState().editor.slotMap[9]?.snapshot.mix).toBe(99);
     expect(library.getState().source).toMatchObject({ presetId: shimmer.id, name: 'Shimmer Tape' });
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 111 = 9 → stored in Slot 9');
   });
@@ -602,7 +607,7 @@ describe('Import', () => {
     expect(library.getState().conflicts).toEqual([]);
     // The Working State came from the old version: it now shows as modified from the new one.
     expect(workingLabel()).toBe('Glass Choir •');
-    expect(library.getState().presets[0]?.preset.id).toBe(editor.getState().slotMap[9]?.presetId);
+    expect(library.getState().presets[0]?.preset.id).toBe(editor.getState().editor.slotMap[9]?.presetId);
   });
 
   it('adds a Preset deleted while the question waited, whatever the answer', async () => {

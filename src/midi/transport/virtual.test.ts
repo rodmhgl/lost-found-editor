@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction } from '../../model/core';
-import { defaultWorkingState } from '../../model/state';
+import { dispatch, initialEditorState } from '../../model/core';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal } from './virtual';
 
 describe('Virtual Pedal transport', () => {
@@ -22,11 +21,7 @@ describe('Virtual Pedal transport', () => {
 
   it('follows the domain core end to end', () => {
     const pedal = createVirtualPedal();
-    const { messages } = applyAction(
-      defaultWorkingState(),
-      { type: 'setParam', id: 'mix', value: 12 },
-      { midiChannel: 2 },
-    );
+    const { messages } = dispatch(initialEditorState(), { type: 'setParam', id: 'mix', value: 12 });
 
     messages.forEach((m) => pedal.send(m));
 
@@ -56,23 +51,6 @@ describe('Virtual Pedal transport', () => {
 });
 
 describe('Virtual Pedal: Channel Effects', () => {
-  it('decodes toggles the way the pedal does: 0/1 → position 1, ≥3 → position 3', () => {
-    const pedal = createVirtualPedal();
-
-    pedal.send([0xb1, 21, 0]);
-    expect(pedal.getSnapshot().state.lModeToggle).toBe(1);
-    pedal.send([0xb1, 21, 100]);
-    expect(pedal.getSnapshot().state.lModeToggle).toBe(3);
-  });
-
-  it('decodes any non-zero Swap value as on', () => {
-    const pedal = createVirtualPedal();
-
-    pedal.send([0xb1, 74, 1]);
-
-    expect(pedal.getSnapshot().state.lSwap).toBe(127);
-  });
-
   it('logs the derived Effect and amount for Modify', () => {
     const pedal = createVirtualPedal();
 

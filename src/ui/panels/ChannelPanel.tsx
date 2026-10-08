@@ -1,4 +1,4 @@
-import { CHANNEL_PARAMS, PARAMS, isOn, type PresetParamId } from '../../midi/map';
+import { CHANNEL_PARAMS, PARAMS, isOn, switchValue, type PresetParamId, type SettableParamId } from '../../midi/map';
 import { channelLabels, deriveEffect, deriveMode, deriveVariant, modifyAmount, type Channel } from '../../model/derive';
 import { EFFECTS, MODE_NAMES } from '../../model/effects';
 import type { PerformanceState, WorkingState } from '../../model/state';
@@ -13,14 +13,13 @@ type Props = {
   performance: PerformanceState;
   /** A Random trigger or unknown recall has hidden this Channel's Mode from the editor. */
   modeUnknown: boolean;
-  setParam(id: PresetParamId, value: number): void;
-  setHold(channel: Channel, on: boolean): void;
+  setParam(id: SettableParamId, value: number): void;
 };
 
 const CHANNEL_NAMES = { L: 'Left', R: 'Right' } as const;
 
 /** One Channel: Mode list, Effect readout, TIME/MODIFY, its Hidden Options and footswitches. */
-export function ChannelPanel({ channel, state, performance, modeUnknown, setParam, setHold }: Props) {
+export function ChannelPanel({ channel, state, performance, modeUnknown, setParam }: Props) {
   const ids = CHANNEL_PARAMS[channel];
   const labels = channelLabels(channel, state);
   const effect = deriveEffect(channel, state);
@@ -96,9 +95,9 @@ export function ChannelPanel({ channel, state, performance, modeUnknown, setPara
         <Footswitch param={PARAMS[ids.footswitch]} value={state[ids.footswitch]} onChange={(v) => setParam(ids.footswitch, v)} />
         <HoldButton
           param={PARAMS[ids.hold]}
-          on={performance[ids.hold]}
+          on={isOn(performance[ids.hold])}
           name={effect ? labels.hold : null}
-          onChange={(on) => setHold(channel, on)}
+          onChange={(on) => setParam(ids.hold, switchValue(PARAMS[ids.hold], on))}
         />
       </div>
     </section>

@@ -3,7 +3,7 @@ import { slotNumber, slotReach } from '../model/slots';
 import { useEditorStore } from '../store/editorStore';
 import { MODIFIED_HELP, useLibraryStore, useWorkingStateModified } from '../store/library';
 import { useLayoutStore } from '../store/layoutStore';
-import { SYNC_STATUS_LABELS, type SyncStatus } from '../store/sync';
+import { SYNC_STATUS_LABELS, type SyncStatus } from '../model/sync';
 import { MIDI_CHANNELS, midiChannelLabel } from './midiChannels';
 import { StoreButton } from './StoreButton';
 
@@ -21,8 +21,10 @@ export function ConnectionBar() {
   const {
     outputs,
     outputId,
-    midiChannel,
-    syncStatus,
+    editor: {
+      global: { midiChannel },
+      sync: { status: syncStatus },
+    },
     autoSendAll,
     sendingAll,
     selectedSlot,

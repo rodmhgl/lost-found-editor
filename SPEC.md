@@ -409,10 +409,11 @@ The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` 
 There are no nested per-Channel objects and no booleans. A Channel's controls are found through `CHANNEL_PARAMS` in `map.ts` (e.g. `L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' }`). Preset files store `params` in exactly this shape (ADR 0002), so param IDs are frozen once released; `schema.ts` handles only the envelope, normalisation and migrations.
 
 ```ts
-type WorkingState = Record<ParamId, number>;   // ParamId = keyof typeof PARAMS
-type GlobalSettings = { midiChannel: number; dryKill: boolean; /* + editor settings */ };
-type PerformanceState = { lHold: boolean; rHold: boolean; expression: number; ramping: boolean };
+type WorkingState = Record<PresetParamId, number>;
+type GlobalSettings = { midiChannel: number; dryKill: number; /* + editor settings */ };
+type PerformanceState = { lHold: number; rHold: number; expression: number; ramping: number };  // raw, like the Working State
 type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
+type EditorState = { working; performance; global; sync: { status: SyncStatus; unknownModes }; slotMap; history };
 type SlotMapEntry = { slot: number; snapshot: WorkingState; presetId?: string; name: string; writtenAt: string };  // name: as stored, kept after Preset deletion
 
 deriveMode(channel: 'L'|'R', state): 1..6
@@ -420,8 +421,11 @@ deriveVariant(modify): 'A' | 'B' | 'none'
 deriveEffect(channel, state): EffectId | null
 ```
 
-- `encode(state) → MidiMessage[]` and `diff(prev, next) → MidiMessage[]` are pure functions with unit tests.
-- Every Working State change goes through one action: `setParam(id, value, { send: true, undoable: true })`. Replacing the whole Working State (recalling a Preset, New) goes through `loadWorking`, which sends it with Send All. Recalling a Slot the Slot Map knows also replaces it, with its snapshot, but sends only PC n: the pedal already holds that state.
+- The **Editor State** (`model/core.ts`) holds the Working State, Performance Controls, Global Settings, Sync Status, Slot Map and undo history. Performance Controls and Dry Kill are raw values too (0 / 127), not booleans.
+- Every change goes through one pure transition, `dispatch(editorState, action) → { state, messages }`, which also returns the MIDI to send. Actions: `setParam` (any param that holds a value; its scope picks the slice, and Working State edits are undoable), `trigger` (Tap, Random, Factory Reset), `beginGesture`/`endGesture`, `undo`/`redo`, `load` (a whole new Working State: recalling a Preset, New), `recall` (PC n), `live` (PC 0), `store` (CC 111 = n), `forward` (MIDI from elsewhere), `setMidiChannel`, `setPedalMidiChannel`, `connected` and `sendAllFinished`.
+- `forward` sends its bytes unchanged and follows them as the pedal would read them. How the pedal reads a message (`readMessage` in `model/pedalReading.ts`) is shared with the Virtual Pedal.
+- The zustand store is a thin adapter: each store action dispatches, stores the new Editor State and sends the messages. Only transport concerns stay in it: Send All stepping and its throttle gap, the 5 ms continuous throttle, output selection and Web MIDI.
+- Replacing the whole Working State (`load`) sends nothing itself; the store follows it with Send All. Recalling a Slot the Slot Map knows also replaces it, with its snapshot, but sends only PC n: the pedal already holds that state.
 
 ---
 
@@ -430,8 +434,8 @@ deriveEffect(channel, state): EffectId | null
 ```text
 src/
   midi/        map.ts (single source of truth), encode.ts, decode.ts, transport/{webmidi,virtual}.ts
-  model/       state.ts, derive.ts (Mode/Variant/Effect), effects.ts (12 Effects: labels, help, Hold names), presets.ts, slotMap.ts, schema.ts
-  store/       editorStore.ts (zustand + undo), sync.ts (Sync Status), persistence.ts
+  model/       core.ts (Editor State + dispatch), pedalReading.ts, state.ts, derive.ts (Mode/Variant/Effect), effects.ts (12 Effects: labels, help, Hold names), sync.ts (Sync Status), history.ts (undo), slotMap.ts, schema.ts
+  store/       editorStore.ts (zustand adapter over the core), library.ts, persistence.ts
   ui/          Knob, BipolarKnob, Toggle3, DipSwitch, Footswitch, panels/*, Library, SlotGrid, VirtualPedalView, HelpDrawer
   help/        *.md
 tests/

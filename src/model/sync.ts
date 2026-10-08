@@ -1,5 +1,5 @@
 import type { RandomTarget } from '../midi/map';
-import type { Channel } from '../model/derive';
+import type { Channel } from './derive';
 
 // How far the editor trusts that the Working State matches the pedal (SPEC.md §5.2).
 // The pedal sends no MIDI, so these rules are all the editor has.

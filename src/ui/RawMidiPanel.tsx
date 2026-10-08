@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useEditorStore, type RawMessage } from '../store/editorStore';
+import { controlChange, programChange } from '../midi/encode';
+import { useEditorStore } from '../store/editorStore';
 
 /** CC 56 wipes every Slot; the panel refuses it unless explicitly allowed. */
 const FACTORY_RESET_CC = 56;
@@ -15,12 +16,12 @@ function byteInput(value: string, onChange: (v: string) => void, label: string) 
 
 /** Sends any CC or Program Change as typed, for hardware checks (docs/hardware-checks.md). Sends show in the MIDI Monitor. */
 export function RawMidiPanel() {
-  const sendRaw = useEditorStore((s) => s.sendRaw);
+  const forward = useEditorStore((s) => s.forward);
+  const midiChannel = useEditorStore((s) => s.editor.global.midiChannel);
   const [cc, setCc] = useState('52');
   const [value, setValue] = useState('127');
   const [program, setProgram] = useState('0');
   const [allowReset, setAllowReset] = useState(false);
-  const send = (msg: RawMessage) => sendRaw(msg);
 
   const ccBlocked = Number(cc) === FACTORY_RESET_CC && !allowReset;
 
@@ -31,7 +32,7 @@ export function RawMidiPanel() {
         aria-label="Send CC"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!ccBlocked) send({ kind: 'cc', cc: Number(cc), value: Number(value) });
+          if (!ccBlocked) forward(controlChange(midiChannel, Number(cc), Number(value)));
         }}
       >
         {byteInput(cc, setCc, 'CC')}
@@ -50,7 +51,7 @@ export function RawMidiPanel() {
         aria-label="Send Program Change"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ kind: 'pc', program: Number(program) });
+          forward(programChange(midiChannel, Number(program)));
         }}
       >
         {byteInput(program, setProgram, 'Program')}

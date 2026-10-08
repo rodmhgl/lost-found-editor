@@ -12,7 +12,7 @@ function clock(ms: number): string {
 /** Outgoing MIDI, newest first, plus the Raw MIDI sender for hardware checks. */
 export function MidiMonitor() {
   const sent = useEditorStore((s) => s.sent);
-  const midiChannel = useEditorStore((s) => s.midiChannel);
+  const midiChannel = useEditorStore((s) => s.editor.global.midiChannel);
   const clearSent = useEditorStore((s) => s.clearSent);
 
   return (

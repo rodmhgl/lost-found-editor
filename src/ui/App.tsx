@@ -15,12 +15,11 @@ import { VirtualPedalView } from './VirtualPedalView';
 
 /** The console: Left Channel, centre controls and Right Channel, as on the pedal (SPEC.md §5.4). */
 export function App() {
-  const working = useEditorStore((s) => s.working);
-  const performance = useEditorStore((s) => s.performance);
-  const unknownModes = useEditorStore((s) => s.unknownModes);
+  const working = useEditorStore((s) => s.editor.working);
+  const performance = useEditorStore((s) => s.editor.performance);
+  const unknownModes = useEditorStore((s) => s.editor.sync.unknownModes);
   const setParam = useEditorStore((s) => s.setParam);
-  const setHold = useEditorStore((s) => s.setHold);
-  const channelProps = { state: working, performance, setParam, setHold };
+  const channelProps = { state: working, performance, setParam };
   useUndoShortcuts();
 
   return (

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { controlChange, programChange } from '../midi/encode';
 import { PARAMS } from '../midi/map';
 import { VIRTUAL_PEDAL_PORT, createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import { sendAllOrder } from '../model/core';
 import type { SlotOrigin } from '../model/slotMap';
+import type { SyncStatus } from '../model/sync';
 import { createEditorStore } from './editorStore';
 
 let virtualPedal: VirtualPedal;
@@ -33,6 +35,10 @@ function loggedCcs(from: number) {
 
 const NOW = '2026-10-05T12:00:00.000Z';
 
+function setSyncStatus(status: SyncStatus) {
+  useEditorStore.setState((s) => ({ editor: { ...s.editor, sync: { ...s.editor.sync, status } } }));
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   virtualPedal = createVirtualPedal();
@@ -56,7 +62,7 @@ describe('Send All', () => {
     setMidiChannel(2);
     await vi.runAllTimersAsync();
     expect(virtualPedal.getSnapshot().state.lSwap).toBe(0);
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
 
     const before = virtualPedal.getSnapshot().log.length;
     const done = useEditorStore.getState().sendAll();
@@ -64,11 +70,14 @@ describe('Send All', () => {
     await vi.runAllTimersAsync();
     await done;
 
-    const { working, syncStatus, sendingAll } = useEditorStore.getState();
+    const {
+      editor: { working, sync },
+      sendingAll,
+    } = useEditorStore.getState();
     const pedal = virtualPedal.getSnapshot().state;
     for (const id of sendAllOrder()) expect(pedal[id], id).toBe(working[id]);
     expect(loggedCcs(before)).toEqual(sendAllOrder().map((id) => String(PARAMS[id].cc)));
-    expect(syncStatus).toBe('inSync');
+    expect(sync.status).toBe('inSync');
     expect(sendingAll).toBe(false);
   });
 
@@ -95,17 +104,17 @@ describe('Send All', () => {
 
 describe('Sync Status in the editor', () => {
   it('starts Possibly Stale', () => {
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
   });
 
   it('is not changed by single edits', () => {
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
     useEditorStore.getState().setParam('mix', 3);
-    expect(useEditorStore.getState().syncStatus).toBe('inSync');
+    expect(useEditorStore.getState().editor.sync.status).toBe('inSync');
 
-    useEditorStore.setState({ syncStatus: 'unknown' });
+    setSyncStatus('unknown');
     useEditorStore.getState().setParam('routing', 3);
-    expect(useEditorStore.getState().syncStatus).toBe('unknown');
+    expect(useEditorStore.getState().editor.sync.status).toBe('unknown');
   });
 });
 
@@ -124,19 +133,19 @@ describe('connecting an output', () => {
     await vi.runAllTimersAsync();
 
     expect(fake.output.send).toHaveBeenCalledTimes(sendAllOrder().length);
-    expect(useEditorStore.getState().syncStatus).toBe('inSync');
+    expect(useEditorStore.getState().editor.sync.status).toBe('inSync');
   });
 
   it('only marks the Sync Status Possibly Stale when auto Send All is off', async () => {
     const fake = await connectFakeWebMidi();
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
     useEditorStore.getState().setAutoSendAll(false);
 
     useEditorStore.getState().setOutput('out-1');
     await vi.runAllTimersAsync();
 
     expect(fake.output.send).not.toHaveBeenCalled();
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
   });
 
   it('treats the selected output coming back as a reconnect', async () => {
@@ -148,14 +157,14 @@ describe('connecting an output', () => {
     fake.unplug();
     useEditorStore.getState().setAutoSendAll(false);
     fake.plugIn();
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
 
     useEditorStore.getState().setAutoSendAll(true);
     fake.unplug();
     fake.plugIn();
     await vi.runAllTimersAsync();
     expect(fake.output.send).toHaveBeenCalledTimes(sendAllOrder().length);
-    expect(useEditorStore.getState().syncStatus).toBe('inSync');
+    expect(useEditorStore.getState().editor.sync.status).toBe('inSync');
   });
 
   it('abandons a Send All when the output changes mid-way', async () => {
@@ -170,7 +179,7 @@ describe('connecting an output', () => {
     await done;
 
     expect(fake.output.send.mock.calls.length).toBeLessThan(sendAllOrder().length);
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
     expect(useEditorStore.getState().sendingAll).toBe(false);
   });
 });
@@ -215,13 +224,13 @@ describe('Slots', () => {
 
   it('recalls a Slot the Slot Map doesn’t know with PC n, making the Sync Status Unknown', () => {
     const { recallSlot } = useEditorStore.getState();
-    const working = useEditorStore.getState().working;
+    const working = useEditorStore.getState().editor.working;
 
     recallSlot(7);
 
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 7 → recall Slot 7 → empty, nothing changes');
-    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 7, syncStatus: 'unknown', working });
-    expect(useEditorStore.getState().unknownModes).toEqual({ L: true, R: true });
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 7, editor: { sync: { status: 'unknown' }, working } });
+    expect(useEditorStore.getState().editor.sync.unknownModes).toEqual({ L: true, R: true });
   });
 
   it('stores by sending everything first, then CC 111 = Slot number', async () => {
@@ -230,7 +239,7 @@ describe('Slots', () => {
     const texts = virtualPedal.getSnapshot().log.map((e) => e.text);
     expect(texts).toHaveLength(sendAllOrder().length + 1);
     expect(texts.at(-1)).toBe('CC 111 = 9 → stored in Slot 9');
-    expect(useEditorStore.getState().syncStatus).toBe('inSync');
+    expect(useEditorStore.getState().editor.sync.status).toBe('inSync');
   });
 
   it('records what it stored in the Slot Map, with its source Preset and when', async () => {
@@ -238,9 +247,9 @@ describe('Slots', () => {
 
     await store(9);
 
-    expect(useEditorStore.getState().slotMap[9]).toEqual({
+    expect(useEditorStore.getState().editor.slotMap[9]).toEqual({
       slot: 9,
-      snapshot: useEditorStore.getState().working,
+      snapshot: useEditorStore.getState().editor.working,
       presetId: 'shimmer',
       name: 'Shimmer Tape',
       writtenAt: NOW,
@@ -250,19 +259,19 @@ describe('Slots', () => {
   it('records a store with no source Preset under the Working State’s name only', async () => {
     await store(9, { presetId: null, name: 'Untitled' });
 
-    expect(useEditorStore.getState().slotMap[9]).not.toHaveProperty('presetId');
-    expect(useEditorStore.getState().slotMap[9]?.name).toBe('Untitled');
+    expect(useEditorStore.getState().editor.slotMap[9]).not.toHaveProperty('presetId');
+    expect(useEditorStore.getState().editor.slotMap[9]?.name).toBe('Untitled');
   });
 
   it('can store a given Working State instead, which becomes the Working State', async () => {
-    const working = { ...useEditorStore.getState().working, blend: 20 };
+    const working = { ...useEditorStore.getState().editor.working, blend: 20 };
 
     const done = useEditorStore.getState().storeSlot(9, shimmer, working);
     await vi.runAllTimersAsync();
     await done;
 
-    expect(useEditorStore.getState().working).toEqual(working);
-    expect(useEditorStore.getState().slotMap[9]?.snapshot).toEqual(working);
+    expect(useEditorStore.getState().editor.working).toEqual(working);
+    expect(useEditorStore.getState().editor.slotMap[9]?.snapshot).toEqual(working);
     expect(virtualPedal.getSnapshot().state.blend).toBe(20);
     expect(loggedCcs(0).filter((cc) => cc === '111')).toHaveLength(1);
   });
@@ -274,7 +283,7 @@ describe('Slots', () => {
 
     expect(await done).toBe(false);
     expect(loggedCcs(0)).not.toContain('111');
-    expect(useEditorStore.getState().slotMap).toEqual({});
+    expect(useEditorStore.getState().editor.slotMap).toEqual({});
   });
 
   it('recalling a Slot the Slot Map knows makes its snapshot the Working State, In Sync', async () => {
@@ -285,20 +294,20 @@ describe('Slots', () => {
 
     useEditorStore.getState().recallSlot(9);
 
-    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 9, syncStatus: 'inSync' });
-    expect(useEditorStore.getState().unknownModes).toEqual({ L: false, R: false });
-    expect(useEditorStore.getState().working.mix).toBe(90);
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 9, editor: { sync: { status: 'inSync' } } });
+    expect(useEditorStore.getState().editor.sync.unknownModes).toEqual({ L: false, R: false });
+    expect(useEditorStore.getState().editor.working.mix).toBe(90);
     // The Virtual Pedal recalls the same thing on its own.
     expect(virtualPedal.getSnapshot().state.mix).toBe(90);
   });
 
   it('Live sends PC 0 and makes the Sync Status Possibly Stale', () => {
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
 
     useEditorStore.getState().goLive();
 
     expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 0]);
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
   });
 
   it('Factory Reset empties the Slot Map', async () => {
@@ -306,23 +315,23 @@ describe('Slots', () => {
 
     useEditorStore.getState().factoryReset();
 
-    expect(useEditorStore.getState().slotMap).toEqual({});
+    expect(useEditorStore.getState().editor.slotMap).toEqual({});
   });
 
   it('Raw MIDI Factory Reset empties the Slot Map too', async () => {
     await store(9);
 
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: PARAMS.factoryReset.cc, value: 127 });
+    useEditorStore.getState().forward(controlChange(2, PARAMS.factoryReset.cc, 127));
 
-    expect(useEditorStore.getState().slotMap).toEqual({});
+    expect(useEditorStore.getState().editor.slotMap).toEqual({});
   });
 
   it('forgets a Slot stored with Raw MIDI, as the editor can’t know what the pedal held', async () => {
     await store(9);
 
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 111, value: 9 });
+    useEditorStore.getState().forward(controlChange(2, 111, 9));
 
-    expect(useEditorStore.getState().slotMap).toEqual({});
+    expect(useEditorStore.getState().editor.slotMap).toEqual({});
   });
 });
 
@@ -339,22 +348,22 @@ describe('tempo and Performance Controls', () => {
   });
 
   it('Ramping sends CC 52 and stays out of the Working State', () => {
-    useEditorStore.getState().setRamping(true);
+    useEditorStore.getState().setParam('ramping', 127);
 
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 52 = 127 → Ramping');
-    expect(useEditorStore.getState().performance.ramping).toBe(true);
+    expect(useEditorStore.getState().editor.performance.ramping).toBe(127);
   });
 
   it('Expression sends CC 100 at most once per 5 ms, always the final value, and stays out of the Working State', async () => {
-    const { setExpression } = useEditorStore.getState();
-    const working = useEditorStore.getState().working;
+    const { setParam } = useEditorStore.getState();
+    const working = useEditorStore.getState().editor.working;
 
-    for (let v = 0; v <= 50; v += 10) setExpression(v);
+    for (let v = 0; v <= 50; v += 10) setParam('expression', v);
     await vi.advanceTimersByTimeAsync(5);
 
     expect(virtualPedal.getSnapshot().log.map((e) => e.text)).toEqual(['CC 100 = 0 → Expression', 'CC 100 = 50 → Expression']);
-    expect(useEditorStore.getState().performance.expression).toBe(50);
-    expect(useEditorStore.getState().working).toBe(working);
+    expect(useEditorStore.getState().editor.performance.expression).toBe(50);
+    expect(useEditorStore.getState().editor.working).toBe(working);
   });
 
   it.each([
@@ -370,7 +379,7 @@ describe('tempo and Performance Controls', () => {
     useEditorStore.getState().random(target);
 
     expect(loggedCcs(before)).toEqual([cc]);
-    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'unknown', unknownModes });
+    expect(useEditorStore.getState()).toMatchObject({ editor: { sync: { status: 'unknown', unknownModes } } });
   });
 
   it('Send All after a Random trigger makes the Modes known again', async () => {
@@ -379,61 +388,61 @@ describe('tempo and Performance Controls', () => {
     await vi.runAllTimersAsync();
     await done;
 
-    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'inSync', unknownModes: { L: false, R: false } });
+    expect(useEditorStore.getState()).toMatchObject({ editor: { sync: { status: 'inSync', unknownModes: { L: false, R: false } } } });
   });
 
   it('Raw MIDI to a Random CC also makes the Sync Status Unknown', () => {
-    useEditorStore.setState({ syncStatus: 'inSync' });
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 113, value: 1 });
+    setSyncStatus('inSync');
+    useEditorStore.getState().forward(controlChange(2, 113, 1));
 
-    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'unknown', unknownModes: { L: false, R: true } });
+    expect(useEditorStore.getState()).toMatchObject({ editor: { sync: { status: 'unknown', unknownModes: { L: false, R: true } } } });
   });
 
   it('Raw MIDI to CC 100 sets Expression as a value, not on/off', () => {
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 100, value: 70 });
+    useEditorStore.getState().forward(controlChange(2, 100, 70));
 
-    expect(useEditorStore.getState().performance.expression).toBe(70);
+    expect(useEditorStore.getState().editor.performance.expression).toBe(70);
   });
 });
 
 describe('Global Settings', () => {
   it('Dry Kill sends CC 57 and stays out of the Working State', () => {
-    useEditorStore.getState().setDryKill(true);
+    useEditorStore.getState().setParam('dryKill', 127);
 
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('CC 57 = 127 → Dry Kill → on');
-    expect(useEditorStore.getState().dryKill).toBe(true);
-    expect(useEditorStore.getState().working).not.toHaveProperty('dryKill');
+    expect(useEditorStore.getState().editor.global.dryKill).toBe(127);
+    expect(useEditorStore.getState().editor.working).not.toHaveProperty('dryKill');
   });
 
   it('Slot recall leaves Dry Kill alone', () => {
-    useEditorStore.getState().setDryKill(true);
+    useEditorStore.getState().setParam('dryKill', 127);
     useEditorStore.getState().recallSlot(3);
 
-    expect(useEditorStore.getState().dryKill).toBe(true);
+    expect(useEditorStore.getState().editor.global.dryKill).toBe(127);
   });
 
   it('Raw MIDI to CC 57 updates Dry Kill', () => {
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: 57, value: 1 });
+    useEditorStore.getState().forward(controlChange(2, 57, 1));
 
-    expect(useEditorStore.getState().dryKill).toBe(true);
+    expect(useEditorStore.getState().editor.global.dryKill).toBe(127);
   });
 
   it('Factory Reset sends CC 56 and makes the Sync Status Possibly Stale', () => {
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
     useEditorStore.getState().factoryReset();
 
     expect(loggedCcs(0)).toEqual(['56']);
-    expect(useEditorStore.getState().syncStatus).toBe('possiblyStale');
+    expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
   });
 
   it('the MIDI channel wizard sends PC 0 on the chosen MIDI channel, then the editor uses it', () => {
     useEditorStore.getState().pedalPoweredUpForMidiChannel();
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
 
     useEditorStore.getState().setPedalMidiChannel(7);
 
     expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('PC 0 on MIDI channel 7 → MIDI channel set to 7');
-    expect(useEditorStore.getState()).toMatchObject({ midiChannel: 7, syncStatus: 'possiblyStale' });
+    expect(useEditorStore.getState()).toMatchObject({ editor: { global: { midiChannel: 7 }, sync: { status: 'possiblyStale' } } });
     useEditorStore.getState().setParam('mix', 10);
     expect(virtualPedal.getSnapshot().state.mix).toBe(10);
   });
@@ -467,7 +476,7 @@ describe('undo/redo', () => {
     await vi.runAllTimersAsync();
 
     useEditorStore.getState().undo();
-    expect(useEditorStore.getState().working.lSwap).toBe(PARAMS.lSwap.default);
+    expect(useEditorStore.getState().editor.working.lSwap).toBe(PARAMS.lSwap.default);
     expect(virtualPedal.getSnapshot().state.lSwap).toBe(PARAMS.lSwap.default);
     useEditorStore.getState().undo();
     expect(virtualPedal.getSnapshot().state.routing).toBe(PARAMS.routing.default);
@@ -495,7 +504,7 @@ describe('undo/redo', () => {
     useEditorStore.getState().undo();
     await vi.runAllTimersAsync();
 
-    expect(useEditorStore.getState().working.mix).toBe(PARAMS.mix.default);
+    expect(useEditorStore.getState().editor.working.mix).toBe(PARAMS.mix.default);
     expect(virtualPedal.getSnapshot().state.mix).toBe(PARAMS.mix.default);
     expect(useEditorStore.getState().canUndo).toBe(false);
   });
@@ -503,23 +512,26 @@ describe('undo/redo', () => {
   it('leaves Global Settings and Performance Controls alone', () => {
     const s = useEditorStore.getState();
     s.setParam('mix', 100);
-    s.setDryKill(true);
+    s.setParam('dryKill', 127);
     s.setMidiChannel(2);
-    s.setHold('L', true);
-    s.setRamping(true);
-    s.setExpression(10);
+    s.setParam('lHold', 127);
+    s.setParam('ramping', 127);
+    s.setParam('expression', 10);
 
     useEditorStore.getState().undo();
-    const { working, dryKill, performance, canUndo } = useEditorStore.getState();
+    const {
+      editor: { working, global, performance },
+      canUndo,
+    } = useEditorStore.getState();
     expect(working.mix).toBe(PARAMS.mix.default);
-    expect(dryKill).toBe(true);
-    expect(performance).toEqual({ lHold: true, rHold: false, expression: 10, ramping: true });
+    expect(global.dryKill).toBe(127);
+    expect(performance).toEqual({ lHold: 127, rHold: 0, expression: 10, ramping: 127 });
     expect(canUndo).toBe(false);
   });
 
   it('starts afresh when a whole new Working State is loaded', async () => {
     useEditorStore.getState().setParam('mix', 100);
-    const done = useEditorStore.getState().loadWorking({ ...useEditorStore.getState().working, blend: 20 });
+    const done = useEditorStore.getState().loadWorking({ ...useEditorStore.getState().editor.working, blend: 20 });
     await vi.runAllTimersAsync();
     await done;
     expect(useEditorStore.getState().canUndo).toBe(false);
@@ -565,7 +577,7 @@ describe('undo/redo', () => {
     const from = virtualPedal.getSnapshot().log.length;
     useEditorStore.getState().undo();
     await vi.runAllTimersAsync();
-    expect(useEditorStore.getState().working.mix).toBe(PARAMS.mix.default);
+    expect(useEditorStore.getState().editor.working.mix).toBe(PARAMS.mix.default);
     expect(loggedCcs(from)).toEqual([String(PARAMS.mix.cc)]);
   });
 
@@ -573,7 +585,7 @@ describe('undo/redo', () => {
     const done = useEditorStore.getState().test();
     await vi.runAllTimersAsync();
     await done;
-    useEditorStore.getState().sendRaw({ kind: 'cc', cc: PARAMS.mix.cc, value: 3 });
+    useEditorStore.getState().forward(controlChange(2, PARAMS.mix.cc, 3));
     expect(useEditorStore.getState().canUndo).toBe(false);
   });
 });
@@ -587,14 +599,15 @@ describe('Raw MIDI Program Change', () => {
 
   it('PC n recalls a Slot the Slot Map doesn’t know, like recallSlot, but leaves the Slot selection alone', () => {
     editMix();
-    useEditorStore.setState({ syncStatus: 'inSync', selectedSlot: 4 });
-    const working = useEditorStore.getState().working;
+    setSyncStatus('inSync');
+    useEditorStore.setState({ selectedSlot: 4 });
+    const working = useEditorStore.getState().editor.working;
 
-    useEditorStore.getState().sendRaw({ kind: 'pc', program: 7 });
+    useEditorStore.getState().forward(programChange(2, 7));
 
     expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 7]);
-    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 4, syncStatus: 'unknown', working, canUndo: false });
-    expect(useEditorStore.getState().unknownModes).toEqual({ L: true, R: true });
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 4, editor: { sync: { status: 'unknown' }, working }, canUndo: false });
+    expect(useEditorStore.getState().editor.sync.unknownModes).toEqual({ L: true, R: true });
   });
 
   it('PC n recalling a Slot the Slot Map knows makes its snapshot the Working State, In Sync', async () => {
@@ -605,38 +618,36 @@ describe('Raw MIDI Program Change', () => {
     useEditorStore.getState().setParam('mix', 10);
     useEditorStore.setState({ selectedSlot: 2 });
 
-    useEditorStore.getState().sendRaw({ kind: 'pc', program: 9 });
+    useEditorStore.getState().forward(programChange(2, 9));
 
-    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 2, syncStatus: 'inSync', canUndo: false });
-    expect(useEditorStore.getState().working.mix).toBe(90);
+    expect(useEditorStore.getState()).toMatchObject({ selectedSlot: 2, editor: { sync: { status: 'inSync' } }, canUndo: false });
+    expect(useEditorStore.getState().editor.working.mix).toBe(90);
     expect(virtualPedal.getSnapshot().state.mix).toBe(90);
   });
 
   it('PC 0 goes Live: the undo history clears and the Sync Status is Possibly Stale', () => {
     editMix();
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
 
-    useEditorStore.getState().sendRaw({ kind: 'pc', program: 0 });
+    useEditorStore.getState().forward(programChange(2, 0));
 
     expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xc1, 0]);
-    expect(useEditorStore.getState()).toMatchObject({ syncStatus: 'possiblyStale', canUndo: false });
+    expect(useEditorStore.getState()).toMatchObject({ editor: { sync: { status: 'possiblyStale' } }, canUndo: false });
   });
 
   it('PC 123–127 reach no Slot and change nothing in the editor', () => {
     editMix();
-    useEditorStore.setState({ syncStatus: 'inSync' });
+    setSyncStatus('inSync');
     const before = useEditorStore.getState();
 
-    for (const program of [123, 127]) useEditorStore.getState().sendRaw({ kind: 'pc', program });
+    for (const program of [123, 127]) useEditorStore.getState().forward(programChange(2, program));
 
     expect(useEditorStore.getState().sent.slice(0, 2).map((m) => m.bytes)).toEqual([
       [0xc1, 127],
       [0xc1, 123],
     ]);
     expect(useEditorStore.getState()).toMatchObject({
-      syncStatus: 'inSync',
-      unknownModes: before.unknownModes,
-      working: before.working,
+      editor: { sync: { status: 'inSync', unknownModes: before.editor.sync.unknownModes }, working: before.editor.working },
       selectedSlot: before.selectedSlot,
       canUndo: true,
     });

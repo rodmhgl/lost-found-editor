@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PARAMS, RANDOM_PARAMS, isOn, type RandomTarget } from '../../midi/map';
+import { PARAMS, RANDOM_PARAMS, isOn, switchValue, type RandomTarget } from '../../midi/map';
 import { useEditorStore } from '../../store/editorStore';
 import { SwitchButton } from '../SwitchButton';
 
@@ -25,11 +25,11 @@ function spaceBelongsTo(target: EventTarget | null, mouseFocused: Element | null
 
 /** Tap tempo, per-Channel subdivisions, Ramping, Clock Listen, Expression and the pedal's Random triggers (SPEC.md §3.6, §5.5). */
 export function TempoPanel() {
-  const working = useEditorStore((s) => s.working);
-  const ramping = useEditorStore((s) => s.performance.ramping);
-  const expression = useEditorStore((s) => s.performance.expression);
+  const working = useEditorStore((s) => s.editor.working);
+  const ramping = useEditorStore((s) => isOn(s.editor.performance.ramping));
+  const expression = useEditorStore((s) => s.editor.performance.expression);
   const bpm = useEditorStore((s) => s.tapTempo.bpm);
-  const { setParam, setRamping, setExpression, random } = useEditorStore.getState();
+  const { setParam, random } = useEditorStore.getState();
   const [flash, setFlash] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
@@ -110,11 +110,11 @@ export function TempoPanel() {
           {subdivision('rSubdivision', 'R')}
         </div>
       </div>
-      <SwitchButton param={PARAMS.ramping} on={ramping} onToggle={() => setRamping(!ramping)} />
+      <SwitchButton param={PARAMS.ramping} on={ramping} onToggle={() => setParam(PARAMS.ramping.id, switchValue(PARAMS.ramping, !ramping))} />
       <SwitchButton
         param={PARAMS.clockListen}
         on={isOn(working.clockListen)}
-        onToggle={() => setParam('clockListen', isOn(working.clockListen) ? PARAMS.clockListen.min : PARAMS.clockListen.max)}
+        onToggle={() => setParam('clockListen', switchValue(PARAMS.clockListen, !isOn(working.clockListen)))}
       />
       <label className="expression" title={`${PARAMS.expression.help} CC ${PARAMS.expression.cc}.`}>
         <span className="expression-label">Expression</span>
@@ -124,7 +124,7 @@ export function TempoPanel() {
           min={PARAMS.expression.min}
           max={PARAMS.expression.max}
           value={expression}
-          onChange={(e) => setExpression(Number(e.target.value))}
+          onChange={(e) => setParam(PARAMS.expression.id, Number(e.target.value))}
         />
         <output className="expression-value">{expression}</output>
       </label>

@@ -1,17 +1,14 @@
 import { channelLabels, deriveEffect, deriveMode, deriveRouting, modifyAmount } from '../../model/derive';
-import { isSlot, isToggleSlot } from '../../model/slots';
+import { readMessage } from '../../model/pedalReading';
+import { isToggleSlot } from '../../model/slots';
 import { defaultPedalState, defaultWorkingState, type PedalState, type WorkingState } from '../../model/state';
 import { decode } from '../decode';
 import type { MidiMessage } from '../encode';
 import {
   CHANNEL_PARAMS,
   DEFAULT_MIDI_CHANNEL,
-  LIVE_PROGRAM,
   PARAMS,
-  SAVE_TO_SLOT_CC,
-  clampToParam,
   isOn,
-  paramByCc,
   type ParamDef,
   type ParamId,
   type PresetParamId,
@@ -72,51 +69,65 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
 
   function receive(bytes: MidiMessage) {
     const msg = decode(bytes);
+    const reading = readMessage(bytes, snapshot.midiChannel);
     let { state, midiChannel } = snapshot;
     let text: string;
+    const what = msg.kind === 'cc' ? `CC ${msg.cc} = ${msg.value}` : msg.kind === 'pc' ? `PC ${msg.program}` : '';
 
     if (msg.kind === 'pc' && settingMidiChannel) {
       settingMidiChannel = false;
       midiChannel = msg.midiChannel;
-      text = `PC ${msg.program} on MIDI channel ${midiChannel} → MIDI channel set to ${midiChannel}`;
-    } else if (msg.kind !== 'unknown' && msg.midiChannel !== midiChannel) {
-      const what = msg.kind === 'cc' ? `CC ${msg.cc} = ${msg.value}` : `PC ${msg.program}`;
-      text = `${what} on MIDI channel ${msg.midiChannel} → ignored (pedal listens on MIDI channel ${midiChannel})`;
-    } else if (msg.kind === 'pc') {
-      const slot = msg.program;
-      const stored = slots.get(slot);
-      // Live follows the physical knobs, which the Virtual Pedal doesn't have, so its state stays as it is.
-      if (slot === LIVE_PROGRAM) text = 'PC 0 → Live';
-      else if (!isSlot(slot)) text = `PC ${slot} → no such Slot, nothing changes`;
-      else if (stored) {
-        state = { ...state, ...stored };
-        text = `PC ${slot} → recall Slot ${slot}`;
-      } else {
-        const held = isToggleSlot(slot) ? 'factory preset (not simulated)' : 'empty';
-        text = `PC ${slot} → recall Slot ${slot} → ${held}, nothing changes`;
-      }
-    } else if (msg.kind === 'cc' && msg.cc === SAVE_TO_SLOT_CC) {
-      if (isSlot(msg.value)) {
-        slots.set(msg.value, presetPart(state));
-        text = `CC ${msg.cc} = ${msg.value} → stored in Slot ${msg.value}`;
-      } else {
-        text = `CC ${msg.cc} = ${msg.value} → no such Slot, nothing stored`;
-      }
-    } else if (msg.kind === 'cc') {
-      const param = paramByCc(msg.cc);
-      if (param?.id === PARAMS.factoryReset.id) {
-        // Whether the reset also restores these is hardware check #13.
-        slots.clear();
-        state = { ...defaultPedalState(), dryKill: state.dryKill };
-        text = `CC ${msg.cc} = ${msg.value} → ${param.label} → every Slot erased, controls back to defaults (assumed: MIDI channel and Dry Kill kept)`;
-      } else if (param) {
-        state = { ...state, [param.id as ParamId]: clampToParam(param, msg.value) };
-        text = `CC ${msg.cc} = ${msg.value} → ${param.label}${effectNote(param, state)}`;
-      } else {
-        text = `CC ${msg.cc} = ${msg.value} → (not in MIDI map)`;
-      }
+      text = `${what} on MIDI channel ${midiChannel} → MIDI channel set to ${midiChannel}`;
     } else {
-      text = `Unknown: ${msg.bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}`;
+      switch (reading.kind) {
+        case 'ignored':
+          text = `${what} on MIDI channel ${reading.midiChannel} → ignored (pedal listens on MIDI channel ${midiChannel})`;
+          break;
+        // Live follows the physical knobs, which the Virtual Pedal doesn't have, so its state stays as it is.
+        case 'live':
+          text = 'PC 0 → Live';
+          break;
+        case 'recall': {
+          const stored = slots.get(reading.slot);
+          if (stored) {
+            state = { ...state, ...stored };
+            text = `${what} → recall Slot ${reading.slot}`;
+          } else {
+            const held = isToggleSlot(reading.slot) ? 'factory preset (not simulated)' : 'empty';
+            text = `${what} → recall Slot ${reading.slot} → ${held}, nothing changes`;
+          }
+          break;
+        }
+        case 'store':
+          slots.set(reading.slot, presetPart(state));
+          text = `${what} → stored in Slot ${reading.slot}`;
+          break;
+        case 'noSuchSlot':
+          text = `${what} → no such Slot, nothing ${reading.via === 'recall' ? 'changes' : 'stored'}`;
+          break;
+        case 'trigger':
+          if (reading.id === PARAMS.factoryReset.id) {
+            // Whether the reset also restores these is hardware check #13.
+            slots.clear();
+            state = { ...defaultPedalState(), dryKill: state.dryKill };
+            text = `${what} → ${PARAMS.factoryReset.label} → every Slot erased, controls back to defaults (assumed: MIDI channel and Dry Kill kept)`;
+          } else {
+            text = `${what} → ${PARAMS[reading.id].label}`;
+          }
+          break;
+        case 'param': {
+          const param: ParamDef = PARAMS[reading.id];
+          state = { ...state, [reading.id]: reading.value };
+          text = `${what} → ${param.label}${effectNote(param, state)}`;
+          break;
+        }
+        case 'unmapped':
+          text = `${what} → (not in MIDI map)`;
+          break;
+        case 'unknown':
+          text = `Unknown: ${bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}`;
+          break;
+      }
     }
 
     update({ state, midiChannel }, text);

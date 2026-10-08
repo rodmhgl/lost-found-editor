@@ -62,6 +62,10 @@ The pedal following its physical knobs rather than a stored Slot.
 The single pedal state the editor is currently editing and sending; may be modified relative to the Preset it was recalled from.
 _Avoid_: Current preset, patch
 
+**Editor State**:
+Everything the editor believes about and controls on the pedal: the Working State, Performance Controls, Global Settings, Sync Status and Slot Map (plus the undo history of Working State edits). Every change goes through one transition.
+_Avoid_: App state, store
+
 **Slot Map**:
 The editor's belief about what each Slot contains: a snapshot of the stored state plus a link to its source Preset. Never confirmed by the pedal.
 _Avoid_: Shadow map

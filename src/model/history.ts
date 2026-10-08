@@ -1,5 +1,5 @@
 import type { PresetParamId } from '../midi/map';
-import type { WorkingState } from '../model/state';
+import type { WorkingState } from './state';
 
 // Undo/redo for Working State edits (SPEC.md §5.9). Each step keeps only the controls it changed,
 // so undoing it leaves every other control alone. Raw MIDI isn't recorded: undoing an edit to the same
