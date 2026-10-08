@@ -28,6 +28,23 @@ describe('Virtual Pedal transport', () => {
     expect(pedal.getSnapshot().state.mix).toBe(12);
   });
 
+  it('logs a run of MIDI clock ticks as one row that counts them', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xf8]);
+    pedal.send([0xf8]);
+    pedal.send([0xb1, 51, 127]);
+    pedal.send([0xf8]);
+    pedal.send([0xfa]);
+
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'MIDI Clock ×2 → ignored (Clock Listen off)',
+      'CC 51 = 127 → Clock Listen → on',
+      'MIDI Clock ×1 → tempo follows it',
+      'MIDI Start → no effect (assumed)',
+    ]);
+  });
+
   it('notifies subscribers when its state changes', () => {
     const pedal = createVirtualPedal();
     let calls = 0;

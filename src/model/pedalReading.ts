@@ -1,4 +1,4 @@
-import { decode } from '../midi/decode';
+import { decode, type ClockMessage } from '../midi/decode';
 import type { MidiMessage } from '../midi/encode';
 import {
   LIVE_PROGRAM,
@@ -28,6 +28,8 @@ export type PedalReading =
   | { kind: 'recall'; slot: number }
   /** Save to Slot, CC 111 = n. */
   | { kind: 'store'; slot: number }
+  /** MIDI clock: followed while Clock Listen is on. */
+  | { kind: 'clock'; message: ClockMessage }
   /** A PC or Save to Slot (`via`) whose number is no Slot: nothing happens. */
   | { kind: 'noSuchSlot'; via: 'recall' | 'store'; slot: number }
   | { kind: 'unknown' };
@@ -36,6 +38,7 @@ export type PedalReading =
 export function readMessage(bytes: MidiMessage, midiChannel: number): PedalReading {
   const msg = decode(bytes);
   if (msg.kind === 'unknown') return { kind: 'unknown' };
+  if (msg.kind === 'clock') return { kind: 'clock', message: msg.message };
   if (msg.midiChannel !== midiChannel) return { kind: 'ignored', midiChannel: msg.midiChannel };
   if (msg.kind === 'pc') {
     if (msg.program === LIVE_PROGRAM) return { kind: 'live' };

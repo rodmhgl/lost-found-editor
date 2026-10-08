@@ -419,6 +419,68 @@ describe('forward', () => {
   });
 });
 
+describe('receive (Pass-through)', () => {
+  const receive = (state: EditorState, bytes: number[]) => dispatch(state, { type: 'receive', bytes });
+
+  it('forwards a message on the pedal’s MIDI channel unchanged and follows it', () => {
+    const result = receive(fresh(), [0xb1, 17, 90]);
+
+    expect(result.messages).toEqual([[0xb1, 17, 90]]);
+    expect(result.state.working.lModify).toBe(90);
+  });
+
+  it('does not record a passed-through CC for undo', () => {
+    expect(receive(fresh(), [0xb1, 15, 3]).state.history).toEqual(EMPTY_HISTORY);
+  });
+
+  it('never promotes Unknown to In Sync', () => {
+    const unknown = receive(fresh(), [0xc1, 9]).state;
+
+    expect(unknown.sync.status).toBe('unknown');
+    expect(receive(unknown, [0xb1, 15, 3]).state.sync.status).toBe('unknown');
+  });
+
+  it('follows the Slot recall rules for Program Changes', () => {
+    expect(receive(fresh(), [0xc1, 9]).state.sync.status).toBe('unknown');
+    expect(receive(fresh(), [0xc1, 0]).state.sync.status).toBe('possiblyStale');
+
+    const stored = run(
+      fresh(),
+      set('mix', 100),
+      { type: 'store', slot: 9, origin: { presetId: null, name: 'Untitled' }, writtenAt: 'when' },
+      set('mix', 5),
+    ).state;
+    const { state, messages } = receive(stored, [0xc1, 9]);
+    expect(messages).toEqual([[0xc1, 9]]);
+    expect(state.working.mix).toBe(100);
+    expect(state.sync.status).toBe('inSync');
+  });
+
+  it('always passes MIDI clock through, changing nothing', () => {
+    for (const bytes of [[0xf8], [0xfa], [0xfb], [0xfc]]) {
+      expect(receive(fresh(), bytes)).toEqual({ state: fresh(), messages: [bytes] });
+    }
+  });
+
+  it('forwards nothing, and changes nothing, on another MIDI channel', () => {
+    for (const bytes of [[0xb4, 15, 3], [0xc0, 9], [0x90, 60, 100]]) {
+      expect(receive(fresh(), bytes), String(bytes)).toEqual({ state: fresh(), messages: [] });
+    }
+  });
+
+  it('drops SysEx and other system messages', () => {
+    expect(receive(fresh(), [0xf0, 0x7e, 0xf7])).toEqual({ state: fresh(), messages: [] });
+    expect(receive(fresh(), [0xfe])).toEqual({ state: fresh(), messages: [] });
+  });
+
+  it('routes by the Editor State’s MIDI channel', () => {
+    const start = dispatch(fresh(), { type: 'setMidiChannel', midiChannel: 5 }).state;
+
+    expect(receive(start, [0xb4, 15, 3]).messages).toEqual([[0xb4, 15, 3]]);
+    expect(receive(start, [0xb1, 15, 3]).messages).toEqual([]);
+  });
+});
+
 describe('MIDI channel', () => {
   it('setMidiChannel sends nothing', () => {
     const result = dispatch(fresh(), { type: 'setMidiChannel', midiChannel: 7 });

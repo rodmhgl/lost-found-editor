@@ -14,13 +14,15 @@ const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
 };
 
 /**
- * The top bar: the Working State's name, Sync Status, output, MIDI channel, connection indicator, Test, Send All, the
+ * The top bar: the Working State's name, Sync Status, output, input, MIDI channel, connection indicator, Test, Send All, the
  * selected Slot and the Data drawer button (SPEC.md §5.1, §5.2).
  */
 export function ConnectionBar() {
   const {
     outputs,
     outputId,
+    inputs,
+    inputId,
     editor: {
       global: { midiChannel },
       sync: { status: syncStatus },
@@ -29,6 +31,7 @@ export function ConnectionBar() {
     sendingAll,
     selectedSlot,
     setOutput,
+    setInput,
     setMidiChannel,
     setAutoSendAll,
     sendAll,
@@ -48,6 +51,7 @@ export function ConnectionBar() {
   }, [connectWebMidi]);
 
   const selectedMissing = !outputs.some((p) => p.id === outputId);
+  const inputMissing = inputId !== null && !inputs.some((p) => p.id === inputId);
 
   return (
     <header className="top-bar" aria-label="Connection">
@@ -76,6 +80,21 @@ export function ConnectionBar() {
             </option>
           ))}
           {selectedMissing && <option value={outputId}>(unplugged)</option>}
+        </select>
+        <span aria-hidden="true">·</span>
+        <select
+          aria-label="MIDI input"
+          value={inputId ?? ''}
+          title="Pass-through: messages from this input on the pedal’s MIDI channel go on to the pedal and update the editor. MIDI clock always does."
+          onChange={(e) => setInput(e.target.value || null)}
+        >
+          <option value="">No input</option>
+          {inputs.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+          {inputMissing && <option value={inputId}>(unplugged)</option>}
         </select>
         <span aria-hidden="true">·</span>
         <select aria-label="MIDI channel" value={midiChannel} onChange={(e) => setMidiChannel(Number(e.target.value))}>

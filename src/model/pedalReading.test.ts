@@ -51,8 +51,14 @@ describe('readMessage', () => {
     expect(readMessage([0xc1, 123], 2)).toEqual({ kind: 'noSuchSlot', via: 'recall', slot: 123 });
   });
 
+  it('reads MIDI clock, which has no MIDI channel', () => {
+    expect(readMessage([0xf8], 2)).toEqual({ kind: 'clock', message: 'Clock' });
+    expect(readMessage([0xfa], 2)).toEqual({ kind: 'clock', message: 'Start' });
+    expect(readMessage([0xfc], 5)).toEqual({ kind: 'clock', message: 'Stop' });
+  });
+
   it('reads anything else as unknown, whatever its MIDI channel', () => {
-    expect(readMessage([0xf8], 2)).toEqual({ kind: 'unknown' });
+    expect(readMessage([0xfe], 2)).toEqual({ kind: 'unknown' });
     expect(readMessage([0x90, 60, 100], 2)).toEqual({ kind: 'unknown' });
     expect(readMessage([0xb1, 15], 2)).toEqual({ kind: 'unknown' });
   });

@@ -62,8 +62,13 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
   let settingMidiChannel = false;
   const listeners = new Set<() => void>();
 
-  function update(next: Omit<VirtualPedalSnapshot, 'log'>, text: string) {
-    snapshot = { ...next, log: [...snapshot.log, { id: nextLogId++, text }] };
+  /** MIDI clock ticks since the last other message, logged as one row that counts them rather than one row each. */
+  let clockTicks = 0;
+
+  /** Logs `text`, or with `replaceLast` rewrites the newest row (a run of clock ticks). */
+  function update(next: Omit<VirtualPedalSnapshot, 'log'>, text: string, replaceLast = false) {
+    const log = replaceLast ? snapshot.log.slice(0, -1) : snapshot.log;
+    snapshot = { ...next, log: [...log, { id: nextLogId++, text }] };
     listeners.forEach((l) => l());
   }
 
@@ -73,6 +78,13 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
     let { state, midiChannel } = snapshot;
     let text: string;
     const what = msg.kind === 'cc' ? `CC ${msg.cc} = ${msg.value}` : msg.kind === 'pc' ? `PC ${msg.program}` : '';
+
+    if (reading.kind === 'clock' && reading.message === 'Clock') {
+      const following = isOn(state.clockListen) ? 'tempo follows it' : 'ignored (Clock Listen off)';
+      update({ state, midiChannel }, `MIDI Clock ×${++clockTicks} → ${following}`, clockTicks > 1);
+      return;
+    }
+    clockTicks = 0;
 
     if (msg.kind === 'pc' && settingMidiChannel) {
       settingMidiChannel = false;
@@ -121,6 +133,10 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
           text = `${what} → ${param.label}${effectNote(param, state)}`;
           break;
         }
+        // Start, Stop and Continue: the manuals only say the pedal follows clock ticks.
+        case 'clock':
+          text = `MIDI ${reading.message} → no effect (assumed)`;
+          break;
         case 'unmapped':
           text = `${what} → (not in MIDI map)`;
           break;
@@ -141,6 +157,7 @@ export function createVirtualPedal(midiChannel = DEFAULT_MIDI_CHANNEL): VirtualP
     getSnapshot: () => snapshot,
     powerUpHoldingBothFootswitches() {
       settingMidiChannel = true;
+      clockTicks = 0;
       update(snapshot, 'Powered up holding both footswitches → waiting for a Program Change to set the MIDI channel');
     },
     subscribe(cb) {

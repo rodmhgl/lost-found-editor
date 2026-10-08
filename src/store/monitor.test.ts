@@ -27,6 +27,15 @@ describe('MIDI Monitor log', () => {
     expect(log).toHaveLength(2);
   });
 
+  it('updates the newest row while MIDI clock ticks, so clock never floods the log', () => {
+    let log = logSent([], sent(1, [0xb1, 15, 1]));
+    log = logSent(log, sent(2, [0xf8]));
+    log = logSent(log, sent(3, [0xf8]));
+    log = logSent(log, sent(4, [0xfc]));
+
+    expect(log.map((m) => m.id)).toEqual([4, 3, 1]);
+  });
+
   it('is capped', () => {
     const log = [1, 2, 3, 4].reduce<SentMessage[]>((l, i) => logSent(l, sent(i, [0xb1, i, 0]), 3), []);
 
@@ -45,6 +54,8 @@ describe('describeSent', () => {
     [[0xb1, 9, 1], { type: 'CC', number: '9', value: '1', label: '—' }],
     [[0xc1, 0], { type: 'PC', number: '0', value: '', label: 'Live' }],
     [[0xc1, 7], { type: 'PC', number: '7', value: '', label: 'Recall Slot 7' }],
+    [[0xf8], { type: '—', number: '', value: '', label: 'MIDI Clock' }],
+    [[0xfa], { type: '—', number: '', value: '', label: 'MIDI Start' }],
   ])('describes %j', (bytes, row) => {
     expect(describeSent(bytes)).toEqual(row);
   });

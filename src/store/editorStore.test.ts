@@ -10,11 +10,18 @@ import { createEditorStore } from './editorStore';
 let virtualPedal: VirtualPedal;
 let useEditorStore: ReturnType<typeof createEditorStore>;
 
-/** A minimal MIDIAccess with one output that can be unplugged and plugged back in. */
+/** A minimal MIDIAccess with one output that can be unplugged and plugged back in, and one input that can `play`. */
 function fakeMidiAccess() {
   const output = { id: 'out-1', name: 'MIDIBox', type: 'output', state: 'connected', send: vi.fn() };
+  const input = {
+    id: 'in-1',
+    name: 'DAW',
+    type: 'input',
+    state: 'connected',
+    onmidimessage: null as ((e: { data: Uint8Array }) => void) | null,
+  };
   const access = {
-    inputs: new Map(),
+    inputs: new Map([[input.id, input]]),
     outputs: new Map([[output.id, output]]),
     onstatechange: null as ((e: unknown) => void) | null,
   };
@@ -22,7 +29,13 @@ function fakeMidiAccess() {
     output.state = state;
     access.onstatechange?.({ port: output });
   };
-  return { access, output, unplug: () => setState('disconnected'), plugIn: () => setState('connected') };
+  return {
+    access,
+    output,
+    unplug: () => setState('disconnected'),
+    plugIn: () => setState('connected'),
+    play: (bytes: number[]) => input.onmidimessage?.({ data: new Uint8Array(bytes) }),
+  };
 }
 
 /** Bytes the Virtual Pedal has logged since `from`, as `CC n` labels. */
@@ -651,5 +664,93 @@ describe('Raw MIDI Program Change', () => {
       selectedSlot: before.selectedSlot,
       canUndo: true,
     });
+  });
+});
+
+describe('MIDI input and Pass-through', () => {
+  async function connectWithInput() {
+    const fake = fakeMidiAccess();
+    vi.stubGlobal('navigator', { requestMIDIAccess: async () => fake.access });
+    await useEditorStore.getState().connectWebMidi();
+    return fake;
+  }
+
+  it('lists the Web MIDI inputs and starts with none selected', async () => {
+    await connectWithInput();
+
+    expect(useEditorStore.getState()).toMatchObject({ inputs: [{ id: 'in-1', name: 'DAW' }], inputId: null });
+  });
+
+  it('hears nothing until an input is selected', async () => {
+    const fake = await connectWithInput();
+
+    fake.play([0xb1, 15, 3]);
+
+    expect(useEditorStore.getState().editor.working.mix).not.toBe(3);
+    expect(virtualPedal.getSnapshot().log).toEqual([]);
+  });
+
+  it('passes messages on the pedal’s MIDI channel through to the pedal unchanged, updating the Working State', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+    const from = virtualPedal.getSnapshot().log.length;
+
+    fake.play([0xb1, 17, 90]);
+
+    expect(useEditorStore.getState().editor.working.lModify).toBe(90);
+    expect(useEditorStore.getState().sent[0]?.bytes).toEqual([0xb1, 17, 90]);
+    expect(virtualPedal.getSnapshot().log.slice(from).map((e) => e.text)).toEqual(['CC 17 = 90 → L Modify → 1B, 36%']);
+    expect(useEditorStore.getState().canUndo).toBe(false);
+  });
+
+  it('never holds back a passed-through continuous control', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+    const from = virtualPedal.getSnapshot().log.length;
+
+    for (const value of [1, 2, 3]) fake.play([0xb1, 15, value]);
+
+    expect(virtualPedal.getSnapshot().log.slice(from)).toHaveLength(3);
+  });
+
+  it('a Program Change recalls the Slot like any other: Unknown when the Slot Map has no entry', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+    setSyncStatus('inSync');
+
+    fake.play([0xc1, 9]);
+
+    expect(useEditorStore.getState().editor.sync.status).toBe('unknown');
+  });
+
+  it('passes MIDI clock through', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+
+    fake.play([0xf8]);
+    fake.play([0xf8]);
+
+    expect(virtualPedal.getSnapshot().log.at(-1)?.text).toBe('MIDI Clock ×2 → ignored (Clock Listen off)');
+  });
+
+  it('forwards nothing from another MIDI channel', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+    const before = useEditorStore.getState();
+
+    fake.play([0xb4, 15, 3]);
+
+    expect(useEditorStore.getState().sent).toBe(before.sent);
+    expect(useEditorStore.getState().editor).toBe(before.editor);
+  });
+
+  it('hears nothing once the input is deselected', async () => {
+    const fake = await connectWithInput();
+    useEditorStore.getState().setInput('in-1');
+    useEditorStore.getState().setInput(null);
+
+    fake.play([0xb1, 15, 3]);
+
+    expect(useEditorStore.getState().sent).toEqual([]);
   });
 });

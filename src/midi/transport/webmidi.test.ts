@@ -50,19 +50,28 @@ describe('Web MIDI transport', () => {
     expect(midi.listOutputs()).toEqual([]);
   });
 
-  it('delivers incoming messages from inputs', () => {
-    const input: FakePort & { onmidimessage?: (e: { data: Uint8Array }) => void } = {
-      id: 'in',
-      name: 'in',
-      type: 'input',
-      state: 'connected',
-    };
-    const midi = createWebMidi(fakeAccess([], [input]) as unknown as MIDIAccess);
+  it('delivers incoming messages from the selected input only', () => {
+    type FakeInput = FakePort & { onmidimessage?: (e: { data: Uint8Array }) => void };
+    const input = (id: string): FakeInput => ({ id, name: id, type: 'input', state: 'connected' });
+    const a = input('a');
+    const b = input('b');
+    const midi = createWebMidi(fakeAccess([], [a, b]) as unknown as MIDIAccess);
     const received = vi.fn();
     midi.onMessage(received);
 
-    input.onmidimessage!({ data: new Uint8Array([0xb1, 15, 3]) });
+    a.onmidimessage!({ data: new Uint8Array([0xb1, 15, 1]) });
+    midi.selectInput('b');
+    a.onmidimessage!({ data: new Uint8Array([0xb1, 15, 2]) });
+    b.onmidimessage!({ data: new Uint8Array([0xb1, 15, 3]) });
+    midi.selectInput(null);
+    b.onmidimessage!({ data: new Uint8Array([0xb1, 15, 4]) });
 
-    expect(received).toHaveBeenCalledWith([0xb1, 15, 3]);
+    expect(received).toHaveBeenCalledExactlyOnceWith([0xb1, 15, 3]);
+  });
+
+  it('lists only connected inputs', () => {
+    const access = fakeAccess([], [{ id: 'in', name: 'in name', type: 'input', state: 'connected' }, { id: 'x', name: 'x', type: 'input', state: 'disconnected' }]);
+
+    expect(createWebMidi(access as unknown as MIDIAccess).listInputs()).toEqual([{ id: 'in', name: 'in name' }]);
   });
 });

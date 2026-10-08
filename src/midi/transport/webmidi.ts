@@ -1,10 +1,12 @@
 import type { MidiMessage } from '../encode';
 import type { MidiPort, MidiTransport } from './types';
 
-/** A Web MIDI transport that sends to one selected output (SPEC.md §5.1). */
+/** A Web MIDI transport that sends to one selected output and hears one selected input (SPEC.md §5.1). */
 export interface WebMidi extends MidiTransport {
   /** Which output `send` goes to; null sends nowhere. */
   selectOutput(id: string | null): void;
+  /** Which input `onMessage` hears; null hears nothing. */
+  selectInput(id: string | null): void;
   isConnected(id: string): boolean;
   /** Fires when a port is plugged in, unplugged, opened or closed. Returns an unsubscribe function. */
   onPortsChange(cb: () => void): () => void;
@@ -30,12 +32,13 @@ export async function requestWebMidi(): Promise<WebMidi | null> {
 
 export function createWebMidi(access: MIDIAccess): WebMidi {
   let selected: string | null = null;
+  let selectedInput: string | null = null;
   const portListeners = new Set<() => void>();
   const messageListeners = new Set<(bytes: MidiMessage) => void>();
 
   function listen(input: MIDIInput) {
     input.onmidimessage = (e) => {
-      if (e.data) messageListeners.forEach((cb) => cb([...e.data!]));
+      if (e.data && input.id === selectedInput) messageListeners.forEach((cb) => cb([...e.data!]));
     };
   }
 
@@ -59,6 +62,9 @@ export function createWebMidi(access: MIDIAccess): WebMidi {
     },
     selectOutput(id) {
       selected = id;
+    },
+    selectInput(id) {
+      selectedInput = id;
     },
     isConnected: (id) => access.outputs.get(id)?.state === 'connected',
     onPortsChange(cb) {

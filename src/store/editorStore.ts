@@ -32,6 +32,10 @@ type EditorStore = {
   /** Virtual Pedal first, then every connected Web MIDI output. */
   outputs: MidiPort[];
   outputId: string;
+  /** Every connected Web MIDI input. */
+  inputs: MidiPort[];
+  /** The input Pass-through hears; null hears none. */
+  inputId: string | null;
   /** Send All whenever an output is connected or reconnected. */
   autoSendAll: boolean;
   /** Gap between Send All messages, in ms. */
@@ -102,6 +106,12 @@ type EditorStore = {
    */
   forward(bytes: MidiMessage): void;
   /**
+   * A message from the selected MIDI input, routed by MIDI channel (SPEC.md §5.8). On the pedal's MIDI channel it is
+   * passed through like `forward`: sent unchanged, never throttled, and followed. MIDI clock always passes. Anything on
+   * another MIDI channel is left for MIDI Learn and never sent.
+   */
+  receive(bytes: MidiMessage): void;
+  /**
    * Transmits the full Working State, throttled; the Sync Status is In Sync once it finishes.
    * Resolves false if it was abandoned (the output changed or another Send All began).
    */
@@ -109,6 +119,8 @@ type EditorStore = {
   setAutoSendAll(on: boolean): void;
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
+  /** Selects the MIDI input Pass-through hears, or none. */
+  setInput(id: string | null): void;
   isOutputConnected(): boolean;
   isOutputVirtual(): boolean;
   test(): Promise<void>;
@@ -179,12 +191,13 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       const selectedOutputListed = () => get().outputs.some((p) => p.id === get().outputId);
       const refresh = () => {
         const wasConnected = selectedOutputListed();
-        set({ outputs: [VIRTUAL_PEDAL_PORT, ...webMidi.listOutputs()] });
+        set({ outputs: [VIRTUAL_PEDAL_PORT, ...webMidi.listOutputs()], inputs: webMidi.listInputs() });
         const connected = selectedOutputListed();
         if (connected && !wasConnected) onConnect();
         if (!connected && wasConnected) abandonSendAll();
       };
       webMidi.onPortsChange(refresh);
+      webMidi.onMessage((bytes) => get().receive(bytes));
       set({ webMidi, webMidiStatus: 'available' });
       refresh();
     };
@@ -195,6 +208,8 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       webMidiStatus: 'pending',
       outputs: [VIRTUAL_PEDAL_PORT],
       outputId: VIRTUAL_PEDAL_PORT.id,
+      inputs: [],
+      inputId: null,
       autoSendAll: true,
       sendThrottleMs: DEFAULT_SEND_THROTTLE_MS,
       sendingAll: false,
@@ -262,6 +277,9 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       forward(bytes) {
         apply({ type: 'forward', bytes }, sendToOutput);
       },
+      receive(bytes) {
+        apply({ type: 'receive', bytes }, sendToOutput);
+      },
       async sendAll() {
         const run = ++sendAllRun;
         set({ sendingAll: true });
@@ -285,6 +303,10 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
         get().webMidi?.selectOutput(id === VIRTUAL_PEDAL_PORT.id ? null : id);
         set({ outputId: id });
         onConnect();
+      },
+      setInput(id) {
+        get().webMidi?.selectInput(id);
+        set({ inputId: id });
       },
       isOutputVirtual() {
         return get().outputId === VIRTUAL_PEDAL_PORT.id;

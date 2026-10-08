@@ -11,6 +11,7 @@ import {
   type TriggerParamId,
 } from '../midi/map';
 import * as history from './history';
+import { routeIncoming } from './incoming';
 import { readMessage } from './pedalReading';
 import { EMPTY_SLOT_MAP, forgetSlot, recordStore, type SlotMap, type SlotOrigin } from './slotMap';
 import { INITIAL_SYNC_STATUS, NO_UNKNOWN_MODES, nextSync, type SyncEvent, type SyncState } from './sync';
@@ -56,8 +57,13 @@ export type EditorAction =
   | { type: 'live' }
   /** Save to Slot, CC 111 = n. Send All first, so the pedal holds the Working State. */
   | { type: 'store'; slot: number; origin: SlotOrigin; writtenAt: string }
-  /** MIDI from elsewhere (Raw MIDI, later Pass-through): sent unchanged, followed as the pedal would read it. */
+  /** MIDI from elsewhere (Raw MIDI, Pass-through): sent unchanged, followed as the pedal would read it. */
   | { type: 'forward'; bytes: MidiMessage }
+  /**
+   * A message from the MIDI input, routed by MIDI channel: on the pedal's it is forwarded (Pass-through); on any other
+   * it is left for MIDI Learn and never forwarded. MIDI clock always passes.
+   */
+  | { type: 'receive'; bytes: MidiMessage }
   /** The MIDI channel the editor sends on. Sends nothing. */
   | { type: 'setMidiChannel'; midiChannel: number }
   /** The MIDI channel wizard's last step: PC 0 on the new MIDI channel sets the pedal to it, going Live. */
@@ -131,6 +137,9 @@ export function dispatch(state: EditorState, action: EditorAction): CoreResult {
     }
     case 'forward':
       return { state: follow(state, action.bytes), messages: [action.bytes] };
+    case 'receive':
+      if (routeIncoming(action.bytes, state.global.midiChannel) === 'passThrough') return dispatch(state, { type: 'forward', bytes: action.bytes });
+      return { state, messages: [] };
     case 'setMidiChannel':
       return { state: withMidiChannel(state, action.midiChannel), messages: [] };
     case 'setPedalMidiChannel':
@@ -162,6 +171,7 @@ function follow(state: EditorState, bytes: MidiMessage): EditorState {
     case 'store':
       // The editor can't be sure what the pedal held, so it no longer knows what the Slot does.
       return { ...state, slotMap: forgetSlot(state.slotMap, reading.slot) };
+    case 'clock':
     case 'ignored':
     case 'unmapped':
     case 'noSuchSlot':
