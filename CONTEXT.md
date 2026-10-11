@@ -31,8 +31,12 @@ A bipolar knob per Channel that selects the Variant (which side of noon) and its
 The Effect-specific secondary function engaged by holding a Channel's footswitch (Freeze, Pause, Infinite, etc.).
 
 **Hidden Options**:
-Settings reached on the pedal by holding both footswitches: ALT, Spill, EQ, Glue, Wet Volume, Spread.
+Settings reached on the pedal by holding both footswitches: ALT, Spill, EQ, Glue, Wet Volume, Spread, Resonator Type.
 _Avoid_: Alt menu (that is only the MIDI command to enter the state)
+
+**Resonator Type**:
+A Hidden Option (firmware 2.0+) choosing the voicing of the 5B Sympathetic Resonator: Hybrid, Clean or Clipped. Affects only the 5B Effect.
+_Avoid_: Resonator mode (Mode means one of the six effect types)
 
 ## Presets and pedal memory
 

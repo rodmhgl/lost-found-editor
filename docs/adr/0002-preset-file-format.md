@@ -7,6 +7,7 @@ We rejected a grouped layout (`left`/`right`/`global`/`dips`) because it is nice
 ## Consequences
 
 - Param IDs in `map.ts` are a public file contract. Renaming one requires a `schemaVersion` bump and a migration.
+- Adding a preset param also bumps `schemaVersion` (its migration fills in the map default), so an older app refuses the newer file instead of dropping the new param on save.
 - `midiMapVersion` is not stored: files do not reference CC numbers, and any change in what a value means is a schema change with a migration.
 - Files with a newer `schemaVersion` than the app understands are refused, never loaded best-effort, so an older app cannot silently drop fields on save. Older files are migrated step by step.
 - On load, missing params take map defaults, unknown params are dropped with a warning, and values are normalised the way the pedal decodes them (toggles to 1/2/3, switches ≥1 to 127) then clamped.
