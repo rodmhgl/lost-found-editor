@@ -20,6 +20,23 @@ export type LibraryFolder = {
   remove(fileName: string): Promise<void>;
 };
 
+/**
+ * A folder the user picked, which the browser hands back at a later launch once the user allows it again: a
+ * FileSystemDirectoryHandle in the app.
+ */
+export type PickedFolder = LibraryFolder & {
+  /** Whether the browser lets the app use the folder now, without asking. */
+  queryPermission(): Promise<PermissionState>;
+  /** Asks the user to let the app use the folder. Only works in a click. */
+  requestPermission(): Promise<PermissionState>;
+};
+
+/**
+ * A remembered folder that isn't open: being read at launch, waiting for a click to allow it again, or deleted
+ * since it was picked (and so forgotten).
+ */
+export type RememberedFolder = { name: string; status: 'opening' | 'needsPermission' | 'gone' };
+
 /** A Preset and the file that holds it. */
 export type LibraryEntry = { preset: Preset; fileName: string };
 
@@ -28,7 +45,13 @@ export type LibraryStorage = 'folder' | 'browser';
 
 export type LibraryDeps = {
   /** Asks the user for a folder; null if they cancel. */
-  pickFolder(): Promise<LibraryFolder | null>;
+  pickFolder(): Promise<PickedFolder | null>;
+  /** The folder last picked, kept across launches. */
+  rememberedFolder: {
+    load(): Promise<PickedFolder | null>;
+    save(folder: PickedFolder): Promise<void>;
+    clear(): Promise<void>;
+  };
   /** The Library kept in the browser's own storage, for browsers that can't open a folder. */
   openBrowserStorage(): Promise<LibraryFolder>;
   /** The current time as an ISO string. */
@@ -104,6 +127,8 @@ type LibraryStore = {
   storage: LibraryStorage | null;
   /** The folder's name, or "Browser storage". */
   folderName: string | null;
+  /** The folder picked at an earlier launch, while it isn't open. */
+  remembered: RememberedFolder | null;
   /** By name. */
   presets: LibraryEntry[];
   /** Files skipped or changed on load, one line each. */
@@ -115,7 +140,12 @@ type LibraryStore = {
   importReport: ImportReport | null;
   /** Imported Presets waiting for Replace or Keep Both, oldest first. */
   conflicts: ImportConflict[];
+  /** Asks the user for a folder, opens it and remembers it for the next launch. */
   pickFolder(): Promise<void>;
+  /** At launch: opens the folder picked at an earlier launch if the browser still allows it, without asking. */
+  openRememberedFolder(): Promise<void>;
+  /** Asks the user to allow the remembered folder again (in a click), then opens it. */
+  reopenFolder(): Promise<void>;
   /** Opens the Library kept in browser storage, for browsers that can't open a folder. */
   openBrowserStorage(): Promise<void>;
   /** Hands a Preset to the browser to save as a Preset file. */
@@ -213,13 +243,24 @@ async function readFolder(folder: LibraryFolder) {
   return { presets: presets.sort(byName), problems };
 }
 
+/** Whether there is a Library to save to, or one a click can reopen. */
+export function libraryReachable(library: { folderName: string | null; remembered: RememberedFolder | null }): boolean {
+  return library.folderName !== null || (library.remembered !== null && library.remembered.status !== 'gone');
+}
+
+/** What the Library shows for a remembered folder that has gone. */
+export const goneMessage = (name: string) => `Couldn’t find the folder ‘${name}’. Choose it again.`;
+
+const isNotFound = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
+
 export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
   let folder: LibraryFolder | null = null;
-
-  const openFolder = () => {
-    if (!folder) throw new Error('Pick a Library folder first');
-    return folder;
-  };
+  /** The folder picked at an earlier launch, until it opens or is found gone. */
+  let unopened: PickedFolder | null = null;
+  /** Opening the remembered folder at launch. */
+  let launching: Promise<void> | undefined;
+  /** Counts opens, so a folder that finishes reading after a later one started doesn't replace it. */
+  let opens = 0;
   const validName = (input: string) => {
     const name = presetName(input);
     if (!name) throw new Error('A Preset needs a name');
@@ -227,9 +268,25 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
   };
 
   return create<LibraryStore>((set, get) => {
+    /**
+     * The open Library, opening a remembered folder first: one that needs the user's permission asks in the same
+     * click, so a Library action never fails just because the app was relaunched.
+     */
+    const openFolder = async () => {
+      // A launch that failed has said so already; the remembered folder, if kept, is tried again below.
+      await launching?.catch(() => {});
+      if (!folder && unopened) {
+        const { name } = unopened;
+        await openRemembered(unopened, true);
+        if (get().remembered?.status === 'gone') throw new Error(goneMessage(name));
+        if (!folder) throw new Error(`Access to the folder ‘${name}’ wasn’t allowed`);
+      }
+      if (!folder) throw new Error('Pick a Library folder first');
+      return folder;
+    };
     /** Writes a Preset into a new file and adds it to the list. */
     const addFile = async (preset: Preset) => {
-      const target = openFolder();
+      const target = await openFolder();
       const fileName = presetFileName(preset.name, await target.list());
       await target.write(fileName, serializePreset(preset));
       set({ presets: [...get().presets, { preset, fileName }].sort(byName) });
@@ -237,7 +294,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
 
     /** Writes a changed Preset over its file, or into a new one, and updates the list. */
     const rewrite = async (old: LibraryEntry, preset: Preset, fileName = old.fileName) => {
-      const target = openFolder();
+      const target = await openFolder();
       await target.write(fileName, serializePreset(preset));
       if (fileName !== old.fileName) await target.remove(old.fileName);
       set({
@@ -250,7 +307,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
     const replace = async (old: LibraryEntry, preset: Preset) => {
       let fileName = presetFileName(
         preset.name,
-        (await openFolder().list()).filter((f) => f !== old.fileName),
+        (await (await openFolder()).list()).filter((f) => f !== old.fileName),
       );
       // On a case-insensitive disk (Windows, macOS) these are one file: writing one, then removing the other, loses it.
       if (fileName === old.fileName.toLowerCase()) fileName = old.fileName;
@@ -262,9 +319,37 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       return found;
     };
     const open = async (opened: LibraryFolder, storage: LibraryStorage) => {
+      const turn = ++opens;
+      const contents = await readFolder(opened);
+      if (turn !== opens) return;
       folder = opened;
+      unopened = null;
       const folderName = storage === 'browser' ? BROWSER_STORAGE_NAME : opened.name;
-      set({ storage, folderName, importReport: null, conflicts: [], ...(await readFolder(opened)) });
+      set({ storage, folderName, remembered: null, importReport: null, conflicts: [], ...contents });
+    };
+    /** Opens the remembered folder if the browser allows it, asking the user first if `ask`. */
+    const openRemembered = async (picked: PickedFolder, ask: boolean) => {
+      const { name } = picked;
+      try {
+        const permission = await (ask ? picked.requestPermission() : picked.queryPermission());
+        // A folder picked meanwhile replaces this one.
+        if (unopened !== picked) return;
+        if (permission !== 'granted') {
+          set({ remembered: { name, status: 'needsPermission' } });
+          return;
+        }
+        set({ remembered: { name, status: 'opening' } });
+        await open(picked, 'folder');
+      } catch (e) {
+        if (!isNotFound(e)) {
+          set({ remembered: { name, status: 'needsPermission' } });
+          throw e;
+        }
+        if (unopened !== picked) return;
+        unopened = null;
+        set({ remembered: { name, status: 'gone' } });
+        await deps.rememberedFolder.clear();
+      }
     };
     const recordBackupCheck = () => {
       const at = deps.now();
@@ -300,6 +385,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
     return {
       storage: null,
       folderName: null,
+      remembered: null,
       presets: [],
       problems: [],
       source: { presetId: null, name: UNTITLED, params: editor.getState().editor.working },
@@ -308,7 +394,23 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       conflicts: [],
       async pickFolder() {
         const picked = await deps.pickFolder();
-        if (picked) await open(picked, 'folder');
+        if (!picked) return;
+        unopened = null;
+        await open(picked, 'folder');
+        await deps.rememberedFolder.save(picked);
+      },
+      openRememberedFolder() {
+        launching = (async () => {
+          const picked = await deps.rememberedFolder.load();
+          if (!picked || folder) return;
+          unopened = picked;
+          set({ remembered: { name: picked.name, status: 'opening' } });
+          await openRemembered(picked, false);
+        })();
+        return launching;
+      },
+      async reopenFolder() {
+        if (unopened) await openRemembered(unopened, true);
       },
       async openBrowserStorage() {
         await open(await deps.openBrowserStorage(), 'browser');
@@ -327,7 +429,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
         recordBackupCheck();
       },
       async importFiles(files) {
-        openFolder();
+        await openFolder();
         set({ importReport: EMPTY_IMPORT_REPORT });
         const problems: string[] = [];
         /** Each Preset read so far in this import, by id. */
@@ -386,6 +488,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
         await editor.getState().loadWorking(params);
       },
       async save() {
+        await openFolder();
         const { presetId } = get().source;
         const old = get().presets.find((p) => p.preset.id === presetId);
         if (!old) return false;
@@ -408,7 +511,7 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
       },
       async deletePreset(id) {
         const old = entry(id);
-        await openFolder().remove(old.fileName);
+        await (await openFolder()).remove(old.fileName);
         set({ presets: get().presets.filter((p) => p !== old) });
         if (get().source.presetId === id) set({ source: { ...get().source, presetId: null } });
       },
@@ -438,10 +541,15 @@ export function createLibraryStore(editor: EditorStoreApi, deps: LibraryDeps) {
 /** The browser lets the user pick a folder (File System Access API: Chrome, Edge). Otherwise the Library is kept in IndexedDB. */
 export const folderAccessAvailable = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 
+/** The folders the user picked, as the browser keeps them, so they can be remembered. */
+const directories = new WeakMap<PickedFolder, FileSystemDirectoryHandle>();
+
 /** A folder on disk, through the File System Access API. */
-export function directoryFolder(dir: FileSystemDirectoryHandle): LibraryFolder {
-  return {
+export function directoryFolder(dir: FileSystemDirectoryHandle): PickedFolder {
+  const folder: PickedFolder = {
     name: dir.name,
+    queryPermission: () => dir.queryPermission({ mode: 'readwrite' }),
+    requestPermission: () => dir.requestPermission({ mode: 'readwrite' }),
     async list() {
       const names: string[] = [];
       for await (const handle of dir.values()) if (handle.kind === 'file') names.push(handle.name);
@@ -459,9 +567,11 @@ export function directoryFolder(dir: FileSystemDirectoryHandle): LibraryFolder {
       await dir.removeEntry(fileName);
     },
   };
+  directories.set(folder, dir);
+  return folder;
 }
 
-async function pickDirectory(): Promise<LibraryFolder | null> {
+async function pickDirectory(): Promise<PickedFolder | null> {
   try {
     return directoryFolder(await window.showDirectoryPicker({ id: 'lost-found-library', mode: 'readwrite' }));
   } catch (e) {
@@ -471,12 +581,31 @@ async function pickDirectory(): Promise<LibraryFolder | null> {
 }
 
 const LIBRARY_DB = 'lost-found-library';
+/** The browser storage Library's Preset files. */
 const FILES_STORE = 'files';
+/** The remembered Library folder. */
+const FOLDER_STORE = 'folder';
+const FOLDER_KEY = 'library';
+
+/** Version 2 adds the remembered folder's store. */
+function openLibraryDb() {
+  const open = indexedDB.open(LIBRARY_DB, 2);
+  open.onupgradeneeded = () => {
+    for (const store of [FILES_STORE, FOLDER_STORE])
+      if (!open.result.objectStoreNames.contains(store)) open.result.createObjectStore(store);
+  };
+  return settle(open);
+}
 
 /** Runs one IndexedDB request in its own transaction. */
-async function inFiles<T>(db: IDBDatabase, mode: IDBTransactionMode, request: (files: IDBObjectStore) => IDBRequest<T>) {
-  const tx = db.transaction(FILES_STORE, mode);
-  const result = await settle(request(tx.objectStore(FILES_STORE)));
+async function inStore<T>(
+  db: IDBDatabase,
+  storeName: string,
+  mode: IDBTransactionMode,
+  request: (store: IDBObjectStore) => IDBRequest<T>,
+) {
+  const tx = db.transaction(storeName, mode);
+  const result = await settle(request(tx.objectStore(storeName)));
   // A write only counts once its transaction has committed.
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -497,24 +626,24 @@ function settle<T>(request: IDBRequest<T>) {
  * keyed by file name, so everything else treats it as a folder. Clearing the browser's site data loses it.
  */
 export async function indexedDbFolder(): Promise<LibraryFolder> {
-  const open = indexedDB.open(LIBRARY_DB, 1);
-  open.onupgradeneeded = () => open.result.createObjectStore(FILES_STORE);
-  const db = await settle(open);
+  const db = await openLibraryDb();
+  const inFiles = <T>(mode: IDBTransactionMode, request: (files: IDBObjectStore) => IDBRequest<T>) =>
+    inStore(db, FILES_STORE, mode, request);
   return {
     name: BROWSER_STORAGE_NAME,
     async list() {
-      return (await inFiles(db, 'readonly', (files) => files.getAllKeys())).map(String);
+      return (await inFiles('readonly', (files) => files.getAllKeys())).map(String);
     },
     async read(fileName) {
-      const text = await inFiles(db, 'readonly', (files) => files.get(fileName));
+      const text = await inFiles('readonly', (files) => files.get(fileName));
       if (typeof text !== 'string') throw new Error(`${fileName} is no longer in the Library`);
       return text;
     },
     async write(fileName, text) {
-      await inFiles(db, 'readwrite', (files) => files.put(text, fileName));
+      await inFiles('readwrite', (files) => files.put(text, fileName));
     },
     async remove(fileName) {
-      await inFiles(db, 'readwrite', (files) => files.delete(fileName));
+      await inFiles('readwrite', (files) => files.delete(fileName));
     },
   };
 }
@@ -528,6 +657,34 @@ function downloadFile(fileName: string, text: string) {
   link.click();
   // Revoked later, as some browsers start the download only after `click` returns.
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * The remembered folder's handle in IndexedDB, which the browser can store and hand back. Any failure only means the
+ * folder is picked again next launch.
+ */
+const indexedDbRememberedFolder: LibraryDeps['rememberedFolder'] = {
+  async load() {
+    const dir = await inFolderStore('readonly', (s) => s.get(FOLDER_KEY));
+    return dir instanceof FileSystemDirectoryHandle ? directoryFolder(dir) : null;
+  },
+  async save(folder) {
+    // Only a folder from the picker (or loaded here) has a handle the browser can keep.
+    const dir = directories.get(folder);
+    if (dir) await inFolderStore('readwrite', (s) => s.put(dir, FOLDER_KEY));
+  },
+  async clear() {
+    await inFolderStore('readwrite', (s) => s.delete(FOLDER_KEY));
+  },
+};
+
+/** Runs one request on the remembered folder's store; any failure resolves undefined. */
+async function inFolderStore(mode: IDBTransactionMode, request: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
+  try {
+    return await inStore(await openLibraryDb(), FOLDER_STORE, mode, request);
+  } catch {
+    return undefined;
+  }
 }
 
 const BACKUP_KEY = 'lost-found-library-backup-checked-at';
@@ -557,14 +714,18 @@ export const useLibraryStore = createLibraryStore(useEditorStore, {
   newId: () => crypto.randomUUID(),
   download: downloadFile,
   backupLog: localBackupLog,
+  rememberedFolder: indexedDbRememberedFolder,
 });
 
-// Without folder access the Library is always the browser's own, so it opens with the app.
-if (!folderAccessAvailable && typeof indexedDB !== 'undefined') {
-  useLibraryStore
-    .getState()
-    .openBrowserStorage()
-    .catch((e: unknown) => useLibraryStore.setState({ problems: [`${BROWSER_STORAGE_NAME}: ${String(e)}`] }));
+// Without folder access the Library is always the browser's own, so it opens with the app. With it, the folder picked
+// at an earlier launch opens alongside the first render, never holding it up.
+if (typeof indexedDB !== 'undefined') {
+  const library = useLibraryStore.getState();
+  (folderAccessAvailable ? library.openRememberedFolder() : library.openBrowserStorage()).catch((e: unknown) =>
+    useLibraryStore.setState({
+      problems: [`${folderAccessAvailable ? 'Library folder' : BROWSER_STORAGE_NAME}: ${String(e)}`],
+    }),
+  );
 }
 
 /** Whether the app's Working State has been edited since it was recalled or saved. */

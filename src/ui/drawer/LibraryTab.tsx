@@ -6,6 +6,8 @@ import {
   MODIFIED_HELP,
   backupDue,
   folderAccessAvailable,
+  goneMessage,
+  libraryReachable,
   useLibraryStore,
   useWorkingStateModified,
   type ConflictChoice,
@@ -26,10 +28,12 @@ export function LibraryTab() {
   const {
     storage,
     folderName,
+    remembered,
     presets,
     problems,
     source,
     pickFolder,
+    reopenFolder,
     newWorkingState,
     save,
     saveAs,
@@ -42,6 +46,8 @@ export function LibraryTab() {
     importFiles,
   } = useLibraryStore();
   const modified = useWorkingStateModified();
+  // A remembered folder still to open counts: the action opens it first.
+  const reachable = libraryReachable({ folderName, remembered });
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
   const [effectFilter, setEffectFilter] = useState<EffectId | ''>('');
@@ -73,6 +79,13 @@ export function LibraryTab() {
     if (libraryRequest.kind === 'saveAs') setEditing({ kind: 'saveAs' });
     else setError(libraryRequest.message);
   }, [libraryRequest]);
+  // A remembered folder is reopened first: the browser only asks for permission in the click itself, not once the
+  // file chooser has closed.
+  const chooseImportFiles = async () => {
+    if (remembered?.status === 'needsPermission' && !(await runFileAction(reopenFolder))) return;
+    if (useLibraryStore.getState().remembered?.status === 'needsPermission') return;
+    importInput.current?.click();
+  };
   const importPicked = (files: FileList | null) => {
     const picked = [...(files ?? [])];
     if (importInput.current) importInput.current.value = '';
@@ -103,7 +116,7 @@ export function LibraryTab() {
           <button
             type="button"
             className="solid-button"
-            disabled={!folderName}
+            disabled={!reachable}
             aria-keyshortcuts={commandKeys('S').aria}
             title={`Shortcut: ${commandKeys('S').label}`}
             onClick={saveWorking}
@@ -113,7 +126,7 @@ export function LibraryTab() {
           <button
             type="button"
             className="outline-button"
-            disabled={!folderName}
+            disabled={!reachable}
             onClick={() => setEditing({ kind: 'saveAs' })}
           >
             Save As…
@@ -135,12 +148,34 @@ export function LibraryTab() {
             Browser storage · kept in this browser only
           </span>
         </div>
+      ) : remembered?.status === 'opening' ? (
+        <div className="library-folder" role="status">
+          <span>Opening {remembered.name}…</span>
+        </div>
       ) : (
         <div className="library-folder">
-          <span>{folderName ? `Folder · ${folderName}` : 'No Library folder yet'}</span>
+          <span>
+            {folderName
+              ? `Folder · ${folderName}`
+              : remembered?.status === 'needsPermission'
+                ? `Folder · ${remembered.name}`
+                : remembered?.status === 'gone'
+                  ? goneMessage(remembered.name)
+                  : 'No Library folder yet'}
+          </span>
+          {remembered?.status === 'needsPermission' && (
+            <button
+              type="button"
+              className="solid-button"
+              title="The browser asks again after a restart before the editor can use the folder."
+              onClick={() => runFileAction(reopenFolder)}
+            >
+              Reopen
+            </button>
+          )}
           {folderAccessAvailable && (
             <button type="button" className="outline-button" onClick={() => runFileAction(pickFolder)}>
-              {folderName ? 'Change folder…' : 'Choose folder…'}
+              {reachable ? 'Change folder…' : 'Choose folder…'}
             </button>
           )}
         </div>
@@ -148,9 +183,9 @@ export function LibraryTab() {
 
       <BackupReminder />
 
-      {folderName && (
+      {reachable && (
         <div className="library-exchange">
-          <button type="button" className="outline-button" onClick={() => importInput.current?.click()}>
+          <button type="button" className="outline-button" onClick={chooseImportFiles}>
             Import…
           </button>
           <input

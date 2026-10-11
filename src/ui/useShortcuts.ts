@@ -4,7 +4,7 @@ import { CHANNEL_PARAMS } from '../midi/map';
 import type { Channel } from '../model/derive';
 import { useEditorStore } from '../store/editorStore';
 import { useLayoutStore } from '../store/layoutStore';
-import { useLibraryStore } from '../store/library';
+import { libraryReachable, useLibraryStore } from '../store/library';
 
 type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'repeat'>;
 
@@ -48,11 +48,11 @@ export function shortcutFor(e: KeyLike, mac: boolean): Shortcut | null {
 
 /** ⌘S: writes the Working State back to its Preset, opening the Library only when that needs the user. */
 async function save() {
-  const { folderName, save } = useLibraryStore.getState();
+  const library = useLibraryStore.getState();
   const layout = useLayoutStore.getState();
-  if (!folderName) return layout.showTab('library');
+  if (!libraryReachable(library)) return layout.showTab('library');
   try {
-    if (!(await save())) layout.requestLibrary({ kind: 'saveAs' });
+    if (!(await library.save())) layout.requestLibrary({ kind: 'saveAs' });
   } catch (e) {
     layout.requestLibrary({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
   }

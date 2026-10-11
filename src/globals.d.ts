@@ -7,3 +7,9 @@ declare const __APP_VERSION__: string;
 interface Window {
   showDirectoryPicker(options?: { id?: string; mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
 }
+
+/** File System Access API permissions (Chrome, Edge); not yet in TypeScript's DOM lib. */
+interface FileSystemHandle {
+  queryPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
+  requestPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
+}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVirtualPedal, type VirtualPedal } from '../midi/transport/virtual';
 import { parseLibraryFile, parsePreset, serializeBundle, serializePreset, type Preset } from '../model/schema';
 import { defaultWorkingState } from '../model/state';
@@ -9,13 +9,27 @@ import {
   createLibraryStore,
   isModified,
   type LibraryDeps,
-  type LibraryFolder,
+  type PickedFolder,
 } from './library';
 
-/** A Library folder held in memory: file name → contents. */
-function memoryFolder(files: Record<string, string> = {}) {
-  const folder: LibraryFolder = {
+/**
+ * A Library folder held in memory: file name → contents. `permission` is what the browser allows without asking,
+ * and `answer` what the user says when asked.
+ */
+function memoryFolder(
+  files: Record<string, string> = {},
+  permission: PermissionState = 'granted',
+  answer: PermissionState = permission,
+) {
+  const asked = { count: 0 };
+  const folder: PickedFolder = {
     name: 'My Presets',
+    queryPermission: async () => permission,
+    requestPermission: async () => {
+      asked.count++;
+      permission = answer;
+      return permission;
+    },
     list: async () => Object.keys(files),
     read: async (fileName) => files[fileName]!,
     write: async (fileName, text) => {
@@ -25,7 +39,15 @@ function memoryFolder(files: Record<string, string> = {}) {
       delete files[fileName];
     },
   };
-  return { folder, files };
+  return { folder, files, asked };
+}
+
+/** A folder deleted since it was picked. */
+function goneFolder(): PickedFolder {
+  const gone = async (): Promise<never> => {
+    throw new DOMException('A requested file or directory could not be found', 'NotFoundError');
+  };
+  return { ...memoryFolder().folder, list: gone, read: gone };
 }
 
 function preset(name: string, params: Partial<Preset['params']> = {}, id = `id-${name}`): Preset {
@@ -55,8 +77,10 @@ let ids = 0;
 let downloads: { fileName: string; text: string }[];
 /** The browser Library's last backup (or "Later"), as the editor recorded it. */
 let backupCheckedAt: string | null;
+/** The Library folder the editor remembers for the next launch. */
+let remembered: PickedFolder | null;
 
-function deps(folder: LibraryFolder | null, browserFolder = memoryFolder().folder): LibraryDeps {
+function deps(folder: PickedFolder | null, browserFolder = memoryFolder().folder): LibraryDeps {
   return {
     pickFolder: async () => folder,
     openBrowserStorage: async () => browserFolder,
@@ -69,10 +93,19 @@ function deps(folder: LibraryFolder | null, browserFolder = memoryFolder().folde
         backupCheckedAt = at;
       },
     },
+    rememberedFolder: {
+      load: async () => remembered,
+      save: async (picked) => {
+        remembered = picked;
+      },
+      clear: async () => {
+        remembered = null;
+      },
+    },
   };
 }
 
-function setup(folder: LibraryFolder) {
+function setup(folder: PickedFolder) {
   library = createLibraryStore(editor, deps(folder));
   return library.getState().pickFolder();
 }
@@ -84,6 +117,7 @@ beforeEach(() => {
   ids = 0;
   downloads = [];
   backupCheckedAt = null;
+  remembered = null;
 });
 
 describe('picking a Library folder', () => {
@@ -132,6 +166,172 @@ function workingLabel() {
   const { source } = library.getState();
   return `${source.name}${isModified(editor.getState().editor.working, source) ? ' •' : ''}`;
 }
+
+describe('the remembered Library folder', () => {
+  /** A launch: a fresh Library that opens the folder remembered from the last one. */
+  async function launch() {
+    library = createLibraryStore(editor, deps(null));
+    await library.getState().openRememberedFolder();
+  }
+
+  it('is the folder last picked', async () => {
+    const first = memoryFolder().folder;
+    const second = memoryFolder().folder;
+    await setup(first);
+    expect(remembered).toBe(first);
+
+    library = createLibraryStore(editor, deps(second));
+    await library.getState().pickFolder();
+    expect(remembered).toBe(second);
+  });
+
+  it('leaves the Library as it was when there is none', async () => {
+    await launch();
+    expect(library.getState()).toMatchObject({ folderName: null, storage: null, remembered: null });
+  });
+
+  it('opens silently when the browser still allows it', async () => {
+    const { folder, asked } = memoryFolder({ 'zed.lfpreset.json': serializePreset(preset('Zed')) });
+    remembered = folder;
+
+    await launch();
+
+    expect(library.getState()).toMatchObject({ folderName: 'My Presets', storage: 'folder', remembered: null });
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['Zed']);
+    expect(asked.count).toBe(0);
+  });
+
+  it('shows it is opening while the folder is read', async () => {
+    let finishListing!: () => void;
+    const { folder } = memoryFolder();
+    remembered = { ...folder, list: () => new Promise((resolve) => (finishListing = () => resolve([]))) };
+    library = createLibraryStore(editor, deps(null));
+
+    const opening = library.getState().openRememberedFolder();
+    await vi.waitUntil(() => finishListing);
+    expect(library.getState().remembered).toEqual({ name: 'My Presets', status: 'opening' });
+    finishListing();
+    await opening;
+
+    expect(library.getState()).toMatchObject({ folderName: 'My Presets', remembered: null });
+  });
+
+  it('waits for a click when the browser needs to ask, then opens on Reopen', async () => {
+    const { folder, asked } = memoryFolder({ 'zed.lfpreset.json': serializePreset(preset('Zed')) }, 'prompt', 'granted');
+    remembered = folder;
+
+    await launch();
+    expect(library.getState()).toMatchObject({
+      folderName: null,
+      remembered: { name: 'My Presets', status: 'needsPermission' },
+    });
+    expect(asked.count).toBe(0);
+
+    await library.getState().reopenFolder();
+
+    expect(asked.count).toBe(1);
+    expect(library.getState()).toMatchObject({ folderName: 'My Presets', storage: 'folder', remembered: null });
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['Zed']);
+  });
+
+  it('is kept, still waiting, when the user refuses', async () => {
+    const { folder } = memoryFolder({}, 'prompt', 'denied');
+    remembered = folder;
+    await launch();
+
+    await library.getState().reopenFolder();
+
+    expect(library.getState()).toMatchObject({
+      folderName: null,
+      remembered: { name: 'My Presets', status: 'needsPermission' },
+    });
+    expect(remembered).toBe(folder);
+  });
+
+  it('is forgotten when the folder has gone', async () => {
+    remembered = goneFolder();
+
+    await launch();
+
+    expect(library.getState()).toMatchObject({ folderName: null, remembered: { name: 'My Presets', status: 'gone' } });
+    expect(remembered).toBeNull();
+  });
+
+  it('is opened by Save, in the same click, which then carries on', async () => {
+    const shimmer = preset('Shimmer Tape');
+    const { folder, files, asked } = memoryFolder(
+      { 'shimmer-tape.lfpreset.json': serializePreset(shimmer) },
+      'prompt',
+      'granted',
+    );
+    remembered = folder;
+    await launch();
+    // The last session's Working State, restored before the folder opened.
+    library.setState({ source: { presetId: shimmer.id, name: shimmer.name, params: shimmer.params } });
+    editor.getState().setParam('glue', 100);
+
+    expect(await library.getState().save()).toBe(true);
+
+    expect(asked.count).toBe(1);
+    expect(presetIn(files, 'shimmer-tape.lfpreset.json').params.glue).toBe(100);
+    expect(library.getState()).toMatchObject({ folderName: 'My Presets', remembered: null });
+  });
+
+  it('is opened by Save As and Import too', async () => {
+    const { folder, files } = memoryFolder({}, 'prompt', 'granted');
+    remembered = folder;
+    await launch();
+
+    await library.getState().saveAs('Shimmer Tape');
+    expect(Object.keys(files)).toEqual(['shimmer-tape.lfpreset.json']);
+
+    remembered = memoryFolder({}, 'prompt', 'granted').folder;
+    await launch();
+    await library.getState().importFiles([importFile('a.lfpreset.json', serializePreset(preset('A')))]);
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['A']);
+  });
+
+  it('says access was refused when a Library action can’t open it', async () => {
+    const { folder, files } = memoryFolder({}, 'prompt', 'denied');
+    remembered = folder;
+    await launch();
+
+    await expect(library.getState().saveAs('Shimmer Tape')).rejects.toThrow(
+      'Access to the folder ‘My Presets’ wasn’t allowed',
+    );
+    expect(files).toEqual({});
+    expect(library.getState().remembered).toEqual({ name: 'My Presets', status: 'needsPermission' });
+  });
+
+  it('says the folder has gone when a Library action finds it so', async () => {
+    remembered = { ...goneFolder(), queryPermission: async () => 'prompt' };
+    await launch();
+
+    await expect(library.getState().saveAs('Shimmer Tape')).rejects.toThrow(
+      'Couldn’t find the folder ‘My Presets’. Choose it again.',
+    );
+    expect(library.getState().remembered).toEqual({ name: 'My Presets', status: 'gone' });
+    expect(remembered).toBeNull();
+  });
+
+  it('gives way to a folder picked while it is still being read', async () => {
+    let finishListing!: () => void;
+    const old = memoryFolder({ 'old.lfpreset.json': serializePreset(preset('Old')) }).folder;
+    remembered = { ...old, list: () => new Promise((resolve) => (finishListing = () => resolve(['old.lfpreset.json']))) };
+    const picked = memoryFolder({ 'new.lfpreset.json': serializePreset(preset('New')) }).folder;
+    library = createLibraryStore(editor, deps(picked));
+
+    const launching = library.getState().openRememberedFolder();
+    await vi.waitUntil(() => finishListing);
+    await library.getState().pickFolder();
+    finishListing();
+    await launching;
+
+    expect(library.getState().presets.map((p) => p.preset.name)).toEqual(['New']);
+    expect(library.getState().remembered).toBeNull();
+    expect(remembered).toBe(picked);
+  });
+});
 
 describe('Save As', () => {
   it('writes the Working State as a new Preset file, which the Working State then belongs to', async () => {

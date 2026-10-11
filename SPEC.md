@@ -43,7 +43,7 @@ Also in v1 because the parity features are unsafe or unusable without them: **un
 - **State:** Zustand store.
 - **Installable app (PWA):** a web app manifest and a service worker (`vite-plugin-pwa`, Workbox `generateSW`) make the build installable in Chrome/Edge, with its own window and icon, and let it open offline under the GitHub Pages project path. The service worker precaches the whole build, including the self-hosted fonts (Archivo, IBM Plex Mono), so the app makes no third-party requests. A new deploy never reloads the page by itself, since that would drop the MIDI connection: an "Update available" pill with Reload appears in the top bar, and otherwise the update applies on the next launch. On every launch until granted, and again on install, the app asks the browser to keep its storage (`navigator.storage.persist()`). Kept storage still goes when the user clears site data, so the backup reminder stays. Safari still can't run the app, having no Web MIDI.
 - **Persistence:**
-  - Library: the File System Access API (a user-chosen folder of Preset files) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
+  - Library: the File System Access API (a user-chosen folder of Preset files, remembered between launches) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
   - Settings and Slot Map: IndexedDB.
 - **Tests:** Vitest for map/encode/derive logic; Playwright UI smoke tests against the Virtual Pedal.
 - Keep `src/model` and `src/midi` free of UI dependencies so they can be ported (e.g. to a plugin) later.
@@ -318,6 +318,11 @@ Layout mirrors the pedal's geometry, not its graphics:
   - A `schemaVersion` newer than the app understands is refused ("made by a newer version, please update"). Older versions are migrated step by step.
   - Missing params take map defaults; unknown params are dropped. Values are normalised as the pedal decodes them (toggles ≤1 → 1, 2 → 2, ≥3 → 3; switches ≥1 → 127), continuous values clamped to 0–127, non-numbers replaced with the default. All of these are reported as import warnings.
 - **Import collisions:** if an imported Preset's `id` is already in the Library, an identical Preset is skipped; otherwise the user chooses Replace (keeps the `id`, so Slot Map links survive) or Keep Both (new `id`), with "apply to all" for Bundles.
+- **Remembered folder** (browsers with the File System Access API): the folder last picked, first time or with "Change folder…", is remembered (its handle in the `lost-found-library` IndexedDB) and reopened at the next launch, after the first render and without holding it up; the Library shows "Opening <name>…" meanwhile.
+  - If the browser still allows the folder, it opens without asking.
+  - If the browser needs to ask again, the Library shows "Folder · <name>" with **Reopen**, which asks and opens it in one click. Any Library action that needs the folder (Save, Save As, Import…) also asks in that same click and then carries on. If the user refuses, the folder stays remembered and Reopen stays.
+  - If the folder has gone, it is forgotten, and the Library shows "Couldn't find the folder '<name>'. Choose it again." next to "Choose folder…".
+  - There is no "Forget folder": "Change folder…" replaces it.
 - **IndexedDB fallback** (browsers without the File System Access API): the Library opens with the app and stores the same Preset files, keyed by file name, so every Library action works as with a folder. Delete is permanent there too. Export is plain serialisation.
 - **Backup reminder:** an IndexedDB Library with Presets in it asks to be backed up (Export Bundle) when it never has been, and again 7 days after the last backup or "Later".
 - **Import** reads Preset and Bundle files alike (by `format`); a Preset in a Bundle that can't be read is skipped and reported. **Export** saves one Preset as its `.lfpreset.json`, or the whole Library as one Bundle.
