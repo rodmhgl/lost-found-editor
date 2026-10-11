@@ -163,7 +163,7 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | Spread | 32 | L only | Both | R only |
 | Resonator Type | 33 | Hybrid | Clean | Clipped |
 
-CC 33 is in the v2.0 MIDI manual (firmware 2.0); the copy in this repo predates it. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). Unverified; hardware check #16.
+CC 33 is in the v2.0 MIDI manual (firmware 2.0); the local copy (`Lost+Found_v1_MIDI_Manual.pdf`) is the v1 manual and predates it. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). Unverified; hardware check #16.
 
 ### 4.4 Footswitches
 

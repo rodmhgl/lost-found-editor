@@ -34,7 +34,7 @@ CI (`.github/workflows/ci.yml`) publishes the browser build to GitHub Pages on e
 
 ## Reference manuals
 
-The pedal manual and MIDI manual are published by Chase Bliss on their [manuals page](https://www.chasebliss.com/manuals). They are not redistributed here. For local development, put the PDFs in the repo root, where `.gitignore` excludes them.
+The pedal manual and MIDI manual are published by Chase Bliss on their [manuals page](https://www.chasebliss.com/manuals). They are not redistributed here. For local development, put the PDFs in the repo root as `Lost+Found_v1_Manual.pdf` and `Lost+Found_v1_MIDI_Manual.pdf` (the v1 pedal manuals, which predate firmware 2.0), where `.gitignore` excludes them.
 
 ## License
 

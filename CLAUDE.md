@@ -6,8 +6,8 @@ A full-featured software editor/controller for the Chase Bliss Lost + Found ster
 
 ## References
 
-- Lost+++Found_MIDI+Manual_Pedal_Chase+Bliss.pdf - The MIDI manual and specifications for the Chase Bliss Lost+Found Pedal
-- Lost+++Found_Manual_Pedal_Chase+Bliss.pdf - The manual for the Chase Bliss Lost+Found Pedal
+- Lost+Found_v1_MIDI_Manual.pdf - The MIDI manual and specifications for v1 of the Chase Bliss Lost+Found Pedal (predates firmware 2.0; see SPEC.md §4.3)
+- Lost+Found_v1_Manual.pdf - The manual for v1 of the Chase Bliss Lost+Found Pedal (predates firmware 2.0)
 - SPEC.md - The project spec (Draft v3)
 - CONTEXT.md - Domain glossary; use these terms exactly in code, UI and docs
 - docs/adr/ - Architecture decision records
