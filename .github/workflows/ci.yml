@@ -6,6 +6,7 @@ on:
 
 jobs:
   test:
+    # ubicloud: ubuntu-latest had long queue times
     # runs-on: ubuntu-latest
     runs-on: ubicloud-standard-2
     steps:
@@ -34,6 +35,7 @@ jobs:
   deploy:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # ubicloud: ubuntu-latest had long queue times
     # runs-on: ubuntu-latest
     runs-on: ubicloud-standard-2
     permissions:
