@@ -41,7 +41,7 @@ A named snapshot of pedal state kept in the editor's library. Keeps its identity
 _Avoid_: Patch, program; never use for a pedal memory location
 
 **Library**:
-The user's collection of Presets, stored as files.
+The user's collection of Presets, stored as Preset files in a folder the user chooses, or in the browser's storage.
 
 **Bundle**:
 A single file carrying full copies of several Presets, for sharing or backup. Holds no Slot numbers.
