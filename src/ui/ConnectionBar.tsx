@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { slotNumber, slotReach } from '../model/slots';
+import { UPDATE_WAITING_HELP, useAppStore } from '../store/appStore';
 import { useEditorStore } from '../store/editorStore';
 import { MODIFIED_HELP, useLibraryStore, useWorkingStateModified } from '../store/library';
 import { useLayoutStore } from '../store/layoutStore';
@@ -69,6 +70,7 @@ export function ConnectionBar() {
       <output className={`sync-pill is-${syncStatus}`} aria-label="Sync Status" title={SYNC_STATUS_HELP[syncStatus]}>
         {SYNC_STATUS_LABELS[syncStatus]}
       </output>
+      <UpdatePill />
       <div className="connection">
         <output
           className={`connection-dot ${connected ? 'is-connected' : 'is-disconnected'}`}
@@ -164,6 +166,21 @@ export function ConnectionBar() {
         <StoreButton slot={selectedSlot} label={`Store to ${slotNumber(selectedSlot)}`} className="bar-button is-primary" />
       </div>
     </header>
+  );
+}
+
+/** A new version waits; it never reloads by itself, which would drop the MIDI connection mid-performance. */
+function UpdatePill() {
+  const updateWaiting = useAppStore((s) => s.updateWaiting);
+  const reload = useAppStore((s) => s.reload);
+  if (!updateWaiting) return null;
+  return (
+    <div className="update-pill" role="status" title={UPDATE_WAITING_HELP}>
+      Update available
+      <button type="button" className="text-button" onClick={reload}>
+        Reload
+      </button>
+    </div>
   );
 }
 

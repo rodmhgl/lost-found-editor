@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { STORAGE_STATUS_HELP, STORAGE_STATUS_LABELS, UPDATE_WAITING_HELP, useAppStore } from '../../store/appStore';
 import { useEditorStore } from '../../store/editorStore';
 import { KNOB_SENSITIVITIES, SEND_THROTTLE_RANGE, UI_SCALE_RANGE } from '../../store/session';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -113,6 +114,51 @@ export function SettingsTab() {
           />
         )}
       </Setting>
+      <AppSection />
     </div>
+  );
+}
+
+/** The installed app: its version, whether the browser keeps its storage, Install, and Reload for a waiting update. */
+function AppSection() {
+  const { storage, installable, installed, updateWaiting, install, reload } = useAppStore();
+  return (
+    <section className="settings-section" aria-labelledby="settings-app">
+      <h3 id="settings-app" className="settings-heading">
+        App
+      </h3>
+      <Setting label="Version" help="The editor’s version, written into the Preset files it saves.">
+        {(props) => (
+          <output {...props} className="setting-value">
+            {__APP_VERSION__}
+          </output>
+        )}
+      </Setting>
+      <Setting label="Storage" help={STORAGE_STATUS_HELP[storage]}>
+        {(props) => (
+          <output {...props} className="setting-value">
+            {storage === 'unknown' ? '…' : STORAGE_STATUS_LABELS[storage]}
+          </output>
+        )}
+      </Setting>
+      {installable && !installed && (
+        <Setting label="Install app" help="Its own window and icon, and it opens offline.">
+          {(props) => (
+            <button {...props} type="button" className="bar-button" onClick={() => void install()}>
+              Install
+            </button>
+          )}
+        </Setting>
+      )}
+      {updateWaiting && (
+        <Setting label="Reload to update" help={UPDATE_WAITING_HELP}>
+          {(props) => (
+            <button {...props} type="button" className="bar-button" onClick={reload}>
+              Reload
+            </button>
+          )}
+        </Setting>
+      )}
+    </section>
   );
 }

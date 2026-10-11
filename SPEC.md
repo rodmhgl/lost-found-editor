@@ -41,6 +41,7 @@ Also in v1 because the parity features are unsafe or unusable without them: **un
 
 - **MIDI:** abstracted behind `MidiTransport { listOutputs(); listInputs(); send(bytes); onMessage(cb) }`. Implementations: Web MIDI and Virtual Pedal.
 - **State:** Zustand store.
+- **Installable app (PWA):** a web app manifest and a service worker (`vite-plugin-pwa`, Workbox `generateSW`) make the build installable in Chrome/Edge, with its own window and icon, and let it open offline under the GitHub Pages project path. The service worker precaches the whole build, including the self-hosted fonts (Archivo, IBM Plex Mono), so the app makes no third-party requests. A new deploy never reloads the page by itself, since that would drop the MIDI connection: an "Update available" pill with Reload appears in the top bar, and otherwise the update applies on the next launch. On every launch until granted, and again on install, the app asks the browser to keep its storage (`navigator.storage.persist()`). Kept storage still goes when the user clears site data, so the backup reminder stays. Safari still can't run the app, having no Web MIDI.
 - **Persistence:**
   - Library: the File System Access API (a user-chosen folder of Preset files) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
   - Settings and Slot Map: IndexedDB.
@@ -365,6 +366,7 @@ Incoming MIDI is routed by MIDI channel.
   - UI scale (75–200%)
   - show CC numbers
   - confirm before overwrite
+- **App** section in Settings: the app version, the storage status ("Kept" or "May be cleared by the browser", with one line of explanation), Install app (shown only when the browser offers it and the app isn't installed), and Reload when an update is waiting.
 - **Layout:** resizable, scales proportionally from a minimum of about 900×600. The whole layout zooms with the window, following the tighter of width and height: 100% at 1280×800, down to the minimum window (smaller windows scroll) and up to 200%. Browser zoom still applies on top.
 - **Knobs:**
   - vertical/horizontal drag, with ⇧ for fine adjustment
