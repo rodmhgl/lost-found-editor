@@ -1,12 +1,12 @@
 import { decode, midiChannelOf } from '../midi/decode';
 import type { MidiMessage } from '../midi/encode';
 
-// Incoming MIDI is routed by MIDI channel, so a message can never reach both Pass-through and MIDI Learn (SPEC.md §5.8).
+// Incoming MIDI is routed by MIDI channel, so only the pedal's MIDI channel reaches Pass-through (SPEC.md §5.8).
 
 export type IncomingRoute =
   /** Forwarded to the pedal unchanged, and followed by the editor. */
   | 'passThrough'
-  /** On another MIDI channel: reserved for MIDI Learn. Never forwarded. */
+  /** On another MIDI channel: ignored, never forwarded (MIDI Learn was dropped, #17). */
   | 'learn'
   /** Neither: SysEx, Active Sensing and the like. */
   | 'drop';

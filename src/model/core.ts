@@ -61,7 +61,7 @@ export type EditorAction =
   | { type: 'forward'; bytes: MidiMessage }
   /**
    * A message from the MIDI input, routed by MIDI channel: on the pedal's it is forwarded (Pass-through); on any other
-   * it is left for MIDI Learn and never forwarded. MIDI clock always passes.
+   * it is ignored and never forwarded. MIDI clock always passes.
    */
   | { type: 'receive'; bytes: MidiMessage }
   /** The MIDI channel the editor sends on. Sends nothing. */

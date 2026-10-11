@@ -26,7 +26,7 @@
 | Save/recall Presets to disk | ✅ (Library, §5.6) |
 | Save/recall to the pedal's memory | ✅ (Slots, §5.7) |
 | Knob labels follow the active Effect | ✅ |
-| Every parameter automatable | ✅ via MIDI Learn + Pass-through (§5.8) |
+| Every parameter automatable | ✅ via Pass-through (§5.8) |
 | Settings retained between sessions | ✅ |
 | Resizable UI | ✅ |
 | Onboard help for every parameter | ✅ |
@@ -46,7 +46,7 @@ Also in v1 because the parity features are unsafe or unusable without them: **un
 - **State:** Zustand store.
 - **Persistence:**
   - Library: the File System Access API (a user-chosen folder of Preset files) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
-  - Settings, Slot Map and MIDI Learn map: IndexedDB.
+  - Settings and Slot Map: IndexedDB.
   - Desktop: the app data directory.
 - **Tests:** Vitest for map/encode/derive logic; Playwright UI smoke tests against the Virtual Pedal.
 - Keep `src/model` and `src/midi` free of UI dependencies so they can be ported (e.g. to a plugin) later.
@@ -333,12 +333,13 @@ Layout mirrors the pedal's geometry, not its graphics:
 - **Store to pedal:** Send All, then CC 111 = n. The user confirms before any overwrite.
 - **Slot Map entry:** a snapshot of the stored state, a link to its source Preset (if any) and a "last written" timestamp. If the linked Preset's `params` differ from the snapshot (a Rename or notes edit does not count), the Slot shows "changed since stored" and offers to re-store. If the Preset has been deleted, the entry still works.
 
-### 5.8 Automation: MIDI Learn and Pass-through
+### 5.8 Automation: Pass-through
 
-Incoming MIDI is routed by MIDI channel, so a message can never match both features.
+Incoming MIDI is routed by MIDI channel.
 
 - **Pass-through** handles messages on the **pedal's MIDI channel**. They are forwarded to the output unchanged and update the Working State. Incoming PCs follow the Slot recall rules. Clock messages are always passed through.
-- **MIDI Learn** handles messages on **any other MIDI channel**. To learn, the user right-clicks a control, picks Learn, then moves a hardware control. Each mapping has min/max/invert settings, and mappings are saved globally. A mapped message sets its parameter through the normal edit path. Learning from the pedal's own MIDI channel is refused.
+- Messages on **any other MIDI channel** are ignored and never forwarded.
+- MIDI Learn (mapping hardware controls on other MIDI channels to parameters) is out of scope: won't fix (#17).
 
 ### 5.9 Undo/redo
 
@@ -358,7 +359,7 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
 
 ### 5.11 Persistence, settings and UI
 
-- **Restored on launch:** last Working State (with Sync Status = Possibly Stale), selected devices, MIDI channel, panel layout, MIDI Learn map and Slot Map.
+- **Restored on launch:** last Working State (with Sync Status = Possibly Stale), selected devices, MIDI channel, panel layout and Slot Map.
 - **Settings:**
   - MIDI channel
   - auto Send All on connect
@@ -424,7 +425,7 @@ deriveEffect(channel, state): EffectId | null
 - The **Editor State** (`model/core.ts`) holds the Working State, Performance Controls, Global Settings, Sync Status, Slot Map and undo history. Performance Controls and Dry Kill are raw values too (0 / 127), not booleans.
 - Every change goes through one pure transition, `dispatch(editorState, action) → { state, messages }`, which also returns the MIDI to send. Actions: `setParam` (any param that holds a value; its scope picks the slice, and Working State edits are undoable), `trigger` (Tap, Random, Factory Reset), `beginGesture`/`endGesture`, `undo`/`redo`, `load` (a whole new Working State: recalling a Preset, New), `recall` (PC n), `live` (PC 0), `store` (CC 111 = n), `forward` (MIDI from elsewhere), `receive` (MIDI from the selected input, routed by MIDI channel), `setMidiChannel`, `setPedalMidiChannel`, `connected` and `sendAllFinished`.
 - `forward` sends its bytes unchanged and follows them as the pedal would read them. How the pedal reads a message (`readMessage` in `model/pedalReading.ts`) is shared with the Virtual Pedal.
-- `receive` routes by MIDI channel (`routeIncoming` in `model/incoming.ts`, SPEC.md §5.8): on the pedal's MIDI channel it is a `forward` (Pass-through, unthrottled and not undoable, like Raw MIDI); on another it is left for MIDI Learn and sends nothing. MIDI clock (Clock, Start, Continue, Stop) always passes; other system messages are dropped.
+- `receive` routes by MIDI channel (`routeIncoming` in `model/incoming.ts`, SPEC.md §5.8): on the pedal's MIDI channel it is a `forward` (Pass-through, unthrottled and not undoable, like Raw MIDI); on another it is ignored and sends nothing. MIDI clock (Clock, Start, Continue, Stop) always passes; other system messages are dropped.
 - The zustand store is a thin adapter: each store action dispatches, stores the new Editor State and sends the messages. Only transport concerns stay in it: Send All stepping and its throttle gap, the 5 ms continuous throttle, output selection and Web MIDI.
 - Replacing the whole Working State (`load`) sends nothing itself; the store follows it with Send All. Recalling a Slot the Slot Map knows also replaces it, with its snapshot, but sends only PC n: the pedal already holds that state.
 
@@ -435,7 +436,7 @@ deriveEffect(channel, state): EffectId | null
 ```text
 src/
   midi/        map.ts (single source of truth), encode.ts, decode.ts, transport/{webmidi,virtual}.ts
-  model/       core.ts (Editor State + dispatch), pedalReading.ts, incoming.ts (Pass-through / MIDI Learn routing), state.ts, derive.ts (Mode/Variant/Effect), effects.ts (12 Effects: labels, help, Hold names), sync.ts (Sync Status), history.ts (undo), slotMap.ts, schema.ts
+  model/       core.ts (Editor State + dispatch), pedalReading.ts, incoming.ts (Pass-through routing), state.ts, derive.ts (Mode/Variant/Effect), effects.ts (12 Effects: labels, help, Hold names), sync.ts (Sync Status), history.ts (undo), slotMap.ts, schema.ts
   store/       editorStore.ts (zustand adapter over the core), library.ts, persistence.ts
   ui/          Knob, BipolarKnob, Toggle3, DipSwitch, Footswitch, panels/*, Library, SlotGrid, VirtualPedalView, HelpDrawer
   help/        *.md
@@ -456,7 +457,7 @@ src-tauri/     (final milestone) Rust midir bridge
 3. **M3 – Hidden Options, dips, tempo & performance, Global Settings, MIDI channel wizard.**
 4. **Gate: hardware checks.** Resolve every row of `docs/hardware-checks.md` on a real pedal. Update this spec, `map.ts` and the Virtual Pedal assumptions to match.
 5. **M4 – Presets:** Working State model, Library (File System Access + IndexedDB fallback), import/export, Slot grid, Slot Map, store/recall, undo/redo.
-6. **M5 – MIDI Learn and Pass-through.**
+6. **M5 – Pass-through.** (MIDI Learn dropped, #17.)
 7. **M6 – Help, settings, persistence, resizable UI, a11y; GitHub Pages deploy.**
 8. **M7 – Desktop:** Tauri + midir. Signed Windows .msi and macOS universal .dmg; Linux AppImage last.
 

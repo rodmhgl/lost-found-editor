@@ -23,7 +23,7 @@ test('a simulated MIDI input automates the pedal on its MIDI channel, with the s
   await expect(log.getByRole('listitem').last()).toHaveText('CC 15 = 100 → Mix');
   await expect(editor.getByRole('slider', { name: 'Mix' })).toHaveAttribute('aria-valuenow', '100');
 
-  // Another MIDI channel is left for MIDI Learn: nothing reaches the pedal.
+  // Another MIDI channel is ignored: nothing reaches the pedal.
   await play(page, [0xb4, 15, 3]);
   await play(page, [0xf8]);
   await play(page, [0xf8]);

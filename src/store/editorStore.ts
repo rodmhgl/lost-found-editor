@@ -108,7 +108,7 @@ type EditorStore = {
   /**
    * A message from the selected MIDI input, routed by MIDI channel (SPEC.md §5.8). On the pedal's MIDI channel it is
    * passed through like `forward`: sent unchanged, never throttled, and followed. MIDI clock always passes. Anything on
-   * another MIDI channel is left for MIDI Learn and never sent.
+   * another MIDI channel is ignored and never sent.
    */
   receive(bytes: MidiMessage): void;
   /**

@@ -15,7 +15,7 @@ describe('routeIncoming', () => {
     ['a CC', [0xb4, 15, 3]],
     ['a PC', [0xc0, 9]],
     ['a note', [0x9f, 60, 100]],
-  ])('keeps %s on another MIDI channel for MIDI Learn', (_, bytes) => {
+  ])('ignores %s on another MIDI channel', (_, bytes) => {
     expect(routeIncoming(bytes, 2)).toBe('learn');
   });
 
