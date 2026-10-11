@@ -37,17 +37,13 @@ Also in v1 because the parity features are unsafe or unusable without them: **un
 
 ## 2. Platform & tech stack
 
-**Browser first, desktop later.**
+**Browser only.** TypeScript + React + Vite, Web MIDI API, Chrome/Edge. Hosted as a static site on GitHub Pages (rodmhgl). A desktop build (Tauri + midir) was dropped (#22): signing and a second MIDI backend cost more than they add.
 
-1. **Browser build (v1):** TypeScript + React + Vite, Web MIDI API, Chrome/Edge. Hosted as a static site on GitHub Pages (rodmhgl).
-2. **Desktop build (final milestone):** the same app wrapped in **Tauri**, with a Rust `midir` MIDI bridge. Priority: Windows and macOS, **Linux lowest**. Released via GitHub Releases.
-
-- **MIDI:** abstracted behind `MidiTransport { listOutputs(); listInputs(); send(bytes); onMessage(cb) }`. Implementations: Web MIDI, Virtual Pedal, and later Tauri/midir.
+- **MIDI:** abstracted behind `MidiTransport { listOutputs(); listInputs(); send(bytes); onMessage(cb) }`. Implementations: Web MIDI and Virtual Pedal.
 - **State:** Zustand store.
 - **Persistence:**
   - Library: the File System Access API (a user-chosen folder of Preset files) where available. Otherwise IndexedDB plus explicit Import/Export and a "back up your Library" reminder.
   - Settings and Slot Map: IndexedDB.
-  - Desktop: the app data directory.
 - **Tests:** Vitest for map/encode/derive logic; Playwright UI smoke tests against the Virtual Pedal.
 - Keep `src/model` and `src/midi` free of UI dependencies so they can be ported (e.g. to a plugin) later.
 
@@ -441,7 +437,6 @@ src/
   ui/          Knob, BipolarKnob, Toggle3, DipSwitch, Footswitch, panels/*, Library, SlotGrid, VirtualPedalView, HelpDrawer
   help/        *.md
 tests/
-src-tauri/     (final milestone) Rust midir bridge
 ```
 
 ---
@@ -459,9 +454,8 @@ src-tauri/     (final milestone) Rust midir bridge
 5. **M4 – Presets:** Working State model, Library (File System Access + IndexedDB fallback), import/export, Slot grid, Slot Map, store/recall, undo/redo.
 6. **M5 – Pass-through.** (MIDI Learn dropped, #17.)
 7. **M6 – Help, settings, persistence, resizable UI, a11y; GitHub Pages deploy.**
-8. **M7 – Desktop:** Tauri + midir. Signed Windows .msi and macOS universal .dmg; Linux AppImage last.
 
-**Definition of done (v1 = M1–M7):**
+**Definition of done (v1 = M1–M6):**
 
 - The browser build works in Chrome/Edge on Windows and macOS.
 - With a real pedal, every control produces the expected response.

@@ -1,6 +1,6 @@
 # Lost+Found Editor
 
-A free, open-source editor and controller for the Lost + Found stereo multi-effects pedal. It runs in the browser (Chrome/Edge, via Web MIDI), and a desktop build is planned.
+A free, open-source editor and controller for the Lost + Found stereo multi-effects pedal. It runs in the browser (Chrome/Edge, via Web MIDI).
 
 > **Not affiliated with Chase Bliss.** "Lost + Found" is used only to describe compatibility. This project uses none of their names, logos or artwork.
 
