@@ -8,7 +8,7 @@ export const PRESET_FORMAT = 'lost-found-preset';
 /** A Bundle: full copies of several Presets in one file, for sharing or backup. */
 export const BUNDLE_FORMAT = 'lost-found-bundle';
 
-/** Bump with a migration whenever a param ID is renamed or what a value means changes (ADR 0002). */
+/** Bump with a migration whenever a preset param is added, a param ID is renamed or what a value means changes (ADR 0002). */
 export const SCHEMA_VERSION = 1;
 
 export type Preset = {

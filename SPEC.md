@@ -13,7 +13,7 @@
 - **Raw controls model:** State stores what the pedal's controls send; Mode, Variant and Effect are derived (ADR 0001).
 - **Unverified facts** are tracked in `docs/hardware-checks.md`. All of them must be resolved on a real pedal before M4.
 - **Branding:** Do not use Chase Bliss names, logos, artwork or pedal graphics in the UI. Refer to "Lost + Found" only descriptively. Draw all UI from scratch. Do not commit the manuals (they are git-ignored).
-- **MIDI source of truth:** §4 is transcribed from the official MIDI manual. Put every CC number, value mapping and derived-value threshold in a single data file (`src/midi/map.ts`).
+- **MIDI source of truth:** §4 is transcribed from the official MIDI manual (v2.0, `Lost+Found_v2_MIDI_Manual.pdf`). Put every CC number, value mapping and derived-value threshold in a single data file (`src/midi/map.ts`).
 
 ---
 
@@ -163,7 +163,7 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | Spread | 32 | L only | Both | R only |
 | Resonator Type | 33 | Hybrid | Clean | Clipped |
 
-CC 33 is in the v2.0 MIDI manual (firmware 2.0); the local copy (`Lost+Found_v1_MIDI_Manual.pdf`) is the v1 manual and predates it. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). Unverified; hardware check #16.
+Resonator Type (CC 33) is new in firmware 2.0; older firmware ignores it. Its default is Clean (v2.0 pedal manual, Hidden Options page). Saving per Slot is assumed, not verified. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). The editor does not send CC 31 until hardware check #16 settles it.
 
 ### 4.4 Footswitches
 
