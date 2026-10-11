@@ -26,12 +26,6 @@ export function VirtualPedalView({ pedal }: { pedal: VirtualPedal }) {
         <dd>
           <output aria-label={PARAMS.routing.label}>{deriveRouting(state)}</output>
         </dd>
-        <dt>
-          {PARAMS.resonatorType.label} <span className="is-muted">(assumed: saved per Slot)</span>
-        </dt>
-        <dd>
-          <output aria-label={PARAMS.resonatorType.label}>{deriveResonatorType(state)}</output>
-        </dd>
         {(['L', 'R'] as const).map((channel) => {
           const name = CHANNEL_NAMES[channel];
           const c = CHANNEL_PARAMS[channel];
@@ -52,6 +46,10 @@ export function VirtualPedalView({ pedal }: { pedal: VirtualPedal }) {
               <output aria-label={`${name} Hold`}>
                 {labels.hold} {isOn(state[c.hold]) ? 'on' : 'off'}
               </output>
+            </dd>,
+            <dt key={`${channel}-resonator`}>{name} Resonator Type</dt>,
+            <dd key={`${channel}-resonator-value`}>
+              <output aria-label={`${name} Resonator Type`}>{deriveResonatorType(channel, state)}</output>
             </dd>,
           ];
         })}

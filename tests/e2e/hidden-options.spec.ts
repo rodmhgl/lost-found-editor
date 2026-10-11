@@ -38,19 +38,25 @@ test('Spread sends CC 32 positions and EQ double-click resets to noon', async ({
   await expect(log.getByRole('listitem').last()).toHaveText('CC 27 = 64 → L EQ');
 });
 
-test('Resonator Type sends CC 33 and the Virtual Pedal shows it', async ({ page }) => {
+test('each Channel’s Resonator Type sends its own CC and the Virtual Pedal shows it', async ({ page }) => {
   await page.goto('/');
   const hidden = page.getByRole('region', { name: 'Hidden · Master' });
   const pedal = page.getByRole('region', { name: 'Virtual Pedal' });
-  const resonatorType = hidden.getByRole('group', { name: 'Resonator Type' });
+  const log = pedal.getByRole('log').getByRole('listitem');
+  const left = hidden.getByRole('group', { name: 'L Resonator Type' });
+  const right = hidden.getByRole('group', { name: 'R Resonator Type' });
 
   // Always shown, even with no Channel on 5B.
-  await expect(resonatorType.getByRole('radio', { name: 'Clean' })).toBeChecked();
-  await resonatorType.getByRole('radio', { name: 'Clipped' }).check();
-  await expect(pedal.getByRole('log').getByRole('listitem').last()).toHaveText(
-    'CC 33 = 3 → Resonator Type → Clipped (assumed: saved per Slot)',
-  );
-  await expect(pedal.getByLabel('Resonator Type', { exact: true })).toHaveText('Clipped');
+  await expect(left.getByRole('radio', { name: 'Clean' })).toBeChecked();
+  await expect(right.getByRole('radio', { name: 'Clean' })).toBeChecked();
+
+  await right.getByRole('radio', { name: 'Clipped' }).check();
+  await expect(log.last()).toHaveText('CC 33 = 3 → R Resonator Type → Clipped');
+  await left.getByRole('radio', { name: 'Hybrid' }).check();
+  await expect(log.last()).toHaveText('CC 31 = 1 → L Resonator Type → Hybrid');
+
+  await expect(pedal.getByLabel('Left Resonator Type')).toHaveText('Hybrid');
+  await expect(pedal.getByLabel('Right Resonator Type')).toHaveText('Clipped');
 });
 
 test('the routing diagram shows Spill only in series', async ({ page }) => {

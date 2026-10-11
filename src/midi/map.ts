@@ -38,6 +38,13 @@ const TOGGLE_POSITIONS = [
   { label: 'Position 3', value: 3 },
 ];
 
+/** 5B Sympathetic Resonator voicings, the same for both Channels (SPEC.md §3.4). */
+export const RESONATOR_TYPE_VALUES = [
+  { label: 'Hybrid', value: 1 },
+  { label: 'Clean', value: 2 },
+  { label: 'Clipped', value: 3 },
+] as const;
+
 const SWITCH_VALUES = [
   { label: 'Off', value: 0 },
   { label: 'On', value: 127 },
@@ -351,23 +358,32 @@ export const PARAMS = {
     default: 2,
     help: 'Which Channels get stereo spread (with the Spread dip on): Left only, both, or Right only.',
   },
-  // Firmware 2.0 (SPEC.md §4.3): older firmware ignores CC 33. Saved per Slot is assumed (hardware check #16).
-  resonatorType: {
-    id: 'resonatorType',
-    label: 'Resonator Type',
-    cc: 33,
+  // Firmware 2.0 (SPEC.md §4.3): older firmware ignores CC 31 and CC 33. CC 31 is undocumented but confirmed by hardware check #16.
+  lResonatorType: {
+    id: 'lResonatorType',
+    label: 'L Resonator Type',
+    cc: 31,
     kind: 'toggle3',
-    values: [
-      { label: 'Hybrid', value: 1 },
-      { label: 'Clean', value: 2 },
-      { label: 'Clipped', value: 3 },
-    ],
+    values: [...RESONATOR_TYPE_VALUES],
     group: 'hidden',
     scope: 'preset',
     min: 1,
     max: 3,
     default: 2,
-    help: 'Voicing of the 5B Sympathetic Resonator (firmware 2.0+). Hybrid sits between the two; Clean is the original, compressed voicing; Clipped soft-clips the resonators for saturation. Only affects 5B.',
+    help: 'Voicing of the 5B Sympathetic Resonator on the Left Channel, where L Swap puts it (firmware 2.0+). Hybrid sits between the two; Clean is the original, compressed voicing; Clipped soft-clips the resonators for saturation.',
+  },
+  rResonatorType: {
+    id: 'rResonatorType',
+    label: 'R Resonator Type',
+    cc: 33,
+    kind: 'toggle3',
+    values: [...RESONATOR_TYPE_VALUES],
+    group: 'hidden',
+    scope: 'preset',
+    min: 1,
+    max: 3,
+    default: 2,
+    help: 'Voicing of the 5B Sympathetic Resonator on the Right Channel (firmware 2.0+). Hybrid sits between the two; Clean is the original, compressed voicing; Clipped soft-clips the resonators for saturation.',
   },
   rFootswitch: {
     id: 'rFootswitch',
@@ -594,8 +610,8 @@ const byCc = new Map<number, ParamDef>(Object.values(PARAMS).map((p) => [p.cc, p
 
 /** The raw controls belonging to each Channel. */
 export const CHANNEL_PARAMS = {
-  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold', alt: 'lAlt', eq: 'lEq' },
-  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold', alt: 'rAlt', eq: 'rEq' },
+  L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap', footswitch: 'lFootswitch', hold: 'lHold', alt: 'lAlt', eq: 'lEq', resonatorType: 'lResonatorType' },
+  R: { time: 'rTime', modify: 'rModify', toggle: 'rModeToggle', swap: 'rSwap', footswitch: 'rFootswitch', hold: 'rHold', alt: 'rAlt', eq: 'rEq', resonatorType: 'rResonatorType' },
 } as const satisfies Record<'L' | 'R', Record<string, ParamId>>;
 
 /** What a pedal Random trigger affects: one Channel or both. */

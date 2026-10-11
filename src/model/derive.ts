@@ -1,4 +1,4 @@
-import { CHANNEL_PARAMS, MODIFY_NOON_MAX, MODIFY_NOON_MIN, PARAMS, isOn } from '../midi/map';
+import { CHANNEL_PARAMS, MODIFY_NOON_MAX, MODIFY_NOON_MIN, PARAMS, RESONATOR_TYPE_VALUES, isOn } from '../midi/map';
 import { EFFECTS, MODE_NAMES, type EffectId, type ModeNumber, type Variant } from './effects';
 import type { WorkingState } from './state';
 
@@ -46,12 +46,12 @@ export function deriveRouting(state: Pick<WorkingState, 'routing'>): Routing {
   return (values.find((v) => v.value === state.routing) ?? values.find((v) => v.value === PARAMS.routing.default)!).label;
 }
 
-export type ResonatorType = (typeof PARAMS.resonatorType.values)[number]['label'];
+export type ResonatorType = (typeof RESONATOR_TYPE_VALUES)[number]['label'];
 
-/** The 5B Sympathetic Resonator's voicing: Hybrid, Clean or Clipped (SPEC.md §3.4). */
-export function deriveResonatorType(state: Pick<WorkingState, 'resonatorType'>): ResonatorType {
-  const { values } = PARAMS.resonatorType;
-  return (values.find((v) => v.value === state.resonatorType) ?? values.find((v) => v.value === PARAMS.resonatorType.default)!).label;
+/** The voicing of a Channel's 5B Sympathetic Resonator: Hybrid, Clean or Clipped (SPEC.md §3.4). */
+export function deriveResonatorType(channel: Channel, state: Pick<WorkingState, 'lResonatorType' | 'rResonatorType'>): ResonatorType {
+  const param = PARAMS[CHANNEL_PARAMS[channel].resonatorType];
+  return (param.values.find((v) => v.value === state[param.id]) ?? param.values.find((v) => v.value === param.default)!).label;
 }
 
 /** Spill feeds the dry signal into the second effect, so it only acts in series (SPEC.md §3.4). */

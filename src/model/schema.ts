@@ -9,7 +9,7 @@ export const PRESET_FORMAT = 'lost-found-preset';
 export const BUNDLE_FORMAT = 'lost-found-bundle';
 
 /** Bump with a migration whenever a preset param is added, a param ID is renamed or what a value means changes (ADR 0002). */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type Preset = {
   /** The Preset's identity: survives Rename; New, Save As and Duplicate make a new one. */
@@ -159,18 +159,28 @@ function readPreset(file: unknown): ParseResult {
  * A param a step adds takes its map default without a warning: the file isn't missing it.
  */
 const MIGRATIONS: ((params: Record<string, unknown>) => Record<string, unknown>)[] = [
-  // v1 → v2 adds Resonator Type (firmware 2.0).
-  (params) => ({ ...params, resonatorType: PARAMS.resonatorType.default }),
+  // v1 → v2 adds Resonator Type (firmware 2.0), sent on CC 33.
+  (params) => ({ ...params, resonatorType: PARAMS.rResonatorType.default }),
+  splitResonatorType,
 ];
+
+/** v2 → v3 splits Resonator Type per Channel (hardware check #16): CC 33 turned out to be the Right Channel's. */
+function splitResonatorType({ resonatorType, ...params }: Record<string, unknown>): Record<string, unknown> {
+  return { ...params, lResonatorType: PARAMS.lResonatorType.default, rResonatorType: resonatorType };
+}
 
 /** A file's params brought up to `SCHEMA_VERSION`, one step at a time. */
 function migrateParams(params: Record<string, unknown>, schemaVersion: number): Record<string, unknown> {
   return MIGRATIONS.slice(schemaVersion - 1).reduce((migrated, step) => step(migrated), params);
 }
 
-/** A Working State from anything stored, normalised as a Preset file's params are, without the warnings. */
+/**
+ * A Working State from anything stored, normalised as a Preset file's params are, without the warnings.
+ * Stored sessions carry no `schemaVersion`, so one saved before the Resonator Type split is recognised by its old ID.
+ */
 export function readWorkingState(raw: unknown): WorkingState {
-  return readParams(isObject(raw) ? raw : {}, []);
+  const params = isObject(raw) ? raw : {};
+  return readParams('resonatorType' in params ? splitResonatorType(params) : params, []);
 }
 
 /**

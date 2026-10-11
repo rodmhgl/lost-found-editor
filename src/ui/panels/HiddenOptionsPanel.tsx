@@ -17,7 +17,7 @@ export function HiddenOptionsPanel({ state, setParam }: Props) {
   const knob = (id: PresetParamId) => (
     <Knob param={PARAMS[id]} value={state[id]} size="small" onChange={(v) => setParam(id, v)} />
   );
-  const toggle = (id: 'spread' | 'resonatorType') => (
+  const toggle = (id: 'spread' | 'lResonatorType' | 'rResonatorType') => (
     <div className="hidden-toggle">
       <Toggle3
         param={PARAMS[id]}
@@ -40,8 +40,9 @@ export function HiddenOptionsPanel({ state, setParam }: Props) {
       {knob('wetVolume')}
       {knob('rampSpeed')}
       {toggle('spread')}
-      {/* Shown whatever the Effects: it only affects 5B, but is set whether or not a Channel is on 5B. */}
-      {toggle('resonatorType')}
+      {/* Shown whatever the Effects: each only affects its Channel's 5B (the Left's needs L Swap), but is set either way. */}
+      {toggle('lResonatorType')}
+      {toggle('rResonatorType')}
     </section>
   );
 }

@@ -41,10 +41,9 @@ function effectNote(param: ParamDef, state: PedalState): string {
     if (param.id === c.toggle || param.id === c.swap) return ` → Mode ${deriveMode(channel, state)}`;
     if (param.id === c.footswitch) return ` → ${onOff}`;
     if (param.id === c.hold) return ` → ${channelLabels(channel, state).hold} ${onOff}`;
+    if (param.id === c.resonatorType) return ` → ${deriveResonatorType(channel, state)}`;
   }
   if (param.id === PARAMS.dryKill.id || param.id === PARAMS.clockListen.id) return ` → ${onOff}`;
-  // Whether the pedal saves it per Slot is hardware check #16.
-  if (param.id === PARAMS.resonatorType.id) return ` → ${deriveResonatorType(state)} (assumed: saved per Slot)`;
   return '';
 }
 

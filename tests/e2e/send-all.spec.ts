@@ -31,7 +31,8 @@ test('Send All reproduces the Working State on the Virtual Pedal and makes it In
   await expect(syncStatus).toHaveText('In Sync');
   await expect(log.getByRole('listitem').last()).toHaveText('CC 51 = 0 → Clock Listen → off');
   await expect(log.getByText('CC 103 = 127 → L Footswitch → on')).toBeVisible();
-  await expect(log.getByText('CC 33 = 2 → Resonator Type → Clean (assumed: saved per Slot)')).toBeVisible();
+  await expect(log.getByText('CC 31 = 2 → L Resonator Type → Clean')).toBeVisible();
+  await expect(log.getByText('CC 33 = 2 → R Resonator Type → Clean')).toBeVisible();
   await expect(pedal.getByLabel('Mix')).toHaveText('65');
   await expect(pedal.getByLabel('Routing')).toHaveText('L+R');
   await expect(pedal.getByLabel('Left LED')).toHaveText('On');

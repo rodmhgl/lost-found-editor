@@ -100,7 +100,8 @@ describe('setParam', () => {
     ['wetVolume', 30, 80],
     ['rampSpeed', 20, 5],
     ['spread', 32, 3],
-    ['resonatorType', 33, 3],
+    ['lResonatorType', 31, 1],
+    ['rResonatorType', 33, 3],
     ['lSubdivision', 53, 0],
     ['rSubdivision', 54, 9],
     ['clockListen', 51, 127],
@@ -115,7 +116,8 @@ describe('setParam', () => {
     expect(dispatch(fresh(), set('lModeToggle', 0)).messages).toEqual([[0xb1, 21, 1]]);
     expect(dispatch(fresh(), set('rModeToggle', 9)).messages).toEqual([[0xb1, 23, 3]]);
     expect(dispatch(fresh(), set('spread', 7)).messages).toEqual([[0xb1, 32, 3]]);
-    expect(dispatch(fresh(), set('resonatorType', 0)).messages).toEqual([[0xb1, 33, 1]]);
+    expect(dispatch(fresh(), set('lResonatorType', 9)).messages).toEqual([[0xb1, 31, 3]]);
+    expect(dispatch(fresh(), set('rResonatorType', 0)).messages).toEqual([[0xb1, 33, 1]]);
   });
 
   it('sends switches only as 0 or 127', () => {
@@ -576,7 +578,8 @@ describe('connection and Send All', () => {
       [0xb1, 29, 64], // R EQ
       [0xb1, 30, 64], // Wet Volume
       [0xb1, 32, 3], // Spread
-      [0xb1, 33, 2], // Resonator Type: Clean
+      [0xb1, 31, 2], // L Resonator Type: Clean
+      [0xb1, 33, 2], // R Resonator Type: Clean
       [0xb1, 14, 64], // L Time
       [0xb1, 15, 100], // Mix
       [0xb1, 16, 64], // R Time
@@ -597,13 +600,13 @@ describe('connection and Send All', () => {
 });
 
 describe('the MIDI map', () => {
-  it('starts from the pedal defaults: Spill and Glue off, EQ and Wet Volume at noon, Spread on Both, Resonator Type Clean', () => {
+  it('starts from the pedal defaults: Spill and Glue off, EQ and Wet Volume at noon, Spread on Both, Resonator Type Clean on each Channel', () => {
     const state = defaultWorkingState();
 
     expect([state.spill, state.glue]).toEqual([0, 0]);
     expect([state.lEq, state.rEq, state.wetVolume]).toEqual([64, 64, 64]);
     expect(state.spread).toBe(2);
-    expect(state.resonatorType).toBe(2);
+    expect([state.lResonatorType, state.rResonatorType]).toEqual([2, 2]);
   });
 
   it('has 13 subdivisions, double whole sending 12', () => {

@@ -94,7 +94,7 @@ Because MODIFY selects the Variant, its label shows both parts, e.g. "B · Decay
 - EQ L / EQ R: CCW is darker, CW is brighter, noon is flat.
 - Wet Volume: noon is unity. Saved per Preset.
 - Spread: L only / Both / R only.
-- Resonator Type (firmware 2.0+): voicing of the 5B Sympathetic Resonator. Hybrid / Clean / Clipped. Clean (middle) is the original compressed voicing; Clipped soft-clips (saturates) the resonators; Hybrid sits between the two. On the pedal: hold both footswitches and move the 4/5/6 toggle.
+- Resonator Type (firmware 2.0+), one per Channel: voicing of the 5B Sympathetic Resonator. Hybrid / Clean / Clipped. Clean (middle) is the original compressed voicing; Clipped soft-clips (saturates) the resonators; Hybrid sits between the two. The Left Channel's only matters when L Swap puts 5B there. Saved per Preset. On the pedal: hold both footswitches and move the 4/5/6 toggle.
 - **Dry Kill** is global, not per Preset.
 
 ### 3.5 Dip switches
@@ -161,9 +161,10 @@ Pedal decoding: **0 or 1 → position 1, 2 → position 2, ≥3 → position 3**
 | Routing | 22 | L→R (series) | L+R (parallel) | R→L (series) |
 | R Mode toggle | 23 | Mode 4 (or 1 with R Swap) | Mode 5 (or 2) | Mode 6 (or 3) |
 | Spread | 32 | L only | Both | R only |
-| Resonator Type | 33 | Hybrid | Clean | Clipped |
+| L Resonator Type | 31 | Hybrid | Clean | Clipped |
+| R Resonator Type | 33 | Hybrid | Clean | Clipped |
 
-Resonator Type (CC 33) is new in firmware 2.0; older firmware ignores it. Its default is Clean (v2.0 pedal manual, Hidden Options page). Saving per Slot is assumed, not verified. **CC 31** is undocumented, but users report it is Resonator Type for when L Swap puts 5B on the Left Channel (same values). The editor does not send CC 31 until hardware check #16 settles it.
+Resonator Type is new in firmware 2.0; older firmware ignores both CCs. Its default is Clean (v2.0 pedal manual, Hidden Options page). CC 33 sets the Right Channel's; **CC 31**, undocumented in the v2.0 MIDI manual, sets the Left Channel's, for when L Swap puts 5B there. Both are saved per Slot (hardware check #16).
 
 ### 4.4 Footswitches
 
@@ -287,7 +288,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 - **Hidden Options panel:**
   - Knobs: L Alt, Spill, R Alt, L EQ, Glue, R EQ, Wet Volume, Ramp Speed.
-  - Spread and Resonator Type toggles. Resonator Type is always shown, whatever the Effects.
+  - Spread, L Resonator Type and R Resonator Type toggles. Both Resonator Types are always shown, whatever the Effects.
   - ALT labels follow the Effect. EQ and Wet Volume show a noon detent (double-click resets to 64).
 - **Dip panel:** two banks of 8 switches with tooltips, grouped "Ramp / Expression targets" and "Customize".
 - **Tempo & performance:**

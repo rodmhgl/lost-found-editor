@@ -46,6 +46,22 @@ describe('parseSession', () => {
     expect(session.working).not.toHaveProperty('nonsense');
   });
 
+  it('keeps a Resonator Type saved before it was split per Channel as the Right Channel’s', () => {
+    const old = ({ lResonatorType, rResonatorType, ...params }: typeof working) => ({ ...params, resonatorType: 3 });
+    const raw = stored(saved);
+    const session = parseSession({
+      ...raw,
+      working: old(working),
+      source: { ...saved.source, params: old(defaultWorkingState()) },
+      slotMap: { 5: { ...saved.slotMap[5], snapshot: old(working) } },
+    });
+
+    for (const state of [session?.working, session?.source?.params, session?.slotMap[5]?.snapshot]) {
+      expect(state).toMatchObject({ lResonatorType: 2, rResonatorType: 3 });
+      expect(state).not.toHaveProperty('resonatorType');
+    }
+  });
+
   it('keeps the Slot Map entries it can read and drops the rest', () => {
     const slotMap = {
       ...stored(saved).slotMap as object,

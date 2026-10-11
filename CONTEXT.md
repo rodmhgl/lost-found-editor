@@ -35,7 +35,7 @@ Settings reached on the pedal by holding both footswitches: ALT, Spill, EQ, Glue
 _Avoid_: Alt menu (that is only the MIDI command to enter the state)
 
 **Resonator Type**:
-A Hidden Option (firmware 2.0+) choosing the voicing of the 5B Sympathetic Resonator: Hybrid, Clean or Clipped. Affects only the 5B Effect.
+A Hidden Option (firmware 2.0+), one per Channel, choosing the voicing of the 5B Sympathetic Resonator on that Channel: Hybrid, Clean or Clipped. Affects only the 5B Effect.
 _Avoid_: Resonator mode (Mode means one of the six effect types)
 
 ## Presets and pedal memory
