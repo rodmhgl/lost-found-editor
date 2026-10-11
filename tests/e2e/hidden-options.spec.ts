@@ -38,6 +38,21 @@ test('Spread sends CC 32 positions and EQ double-click resets to noon', async ({
   await expect(log.getByRole('listitem').last()).toHaveText('CC 27 = 64 → L EQ');
 });
 
+test('Resonator Type sends CC 33 and the Virtual Pedal shows it', async ({ page }) => {
+  await page.goto('/');
+  const hidden = page.getByRole('region', { name: 'Hidden · Master' });
+  const pedal = page.getByRole('region', { name: 'Virtual Pedal' });
+  const resonatorType = hidden.getByRole('group', { name: 'Resonator Type' });
+
+  // Always shown, even with no Channel on 5B.
+  await expect(resonatorType.getByRole('radio', { name: 'Clean' })).toBeChecked();
+  await resonatorType.getByRole('radio', { name: 'Clipped' }).check();
+  await expect(pedal.getByRole('log').getByRole('listitem').last()).toHaveText(
+    'CC 33 = 3 → Resonator Type → Clipped (assumed: saved per Slot)',
+  );
+  await expect(pedal.getByLabel('Resonator Type', { exact: true })).toHaveText('Clipped');
+});
+
 test('the routing diagram shows Spill only in series', async ({ page }) => {
   await page.goto('/');
   const editor = page.getByRole('region', { name: 'Editor' });

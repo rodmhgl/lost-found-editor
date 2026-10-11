@@ -219,3 +219,19 @@ describe('Virtual Pedal: Global Settings', () => {
     );
   });
 });
+
+describe('Virtual Pedal: firmware 2.0', () => {
+  it('decodes Resonator Type (CC 33) as a firmware 2.0 pedal, reading 0 and 1 as Hybrid and ≥3 as Clipped', () => {
+    const pedal = createVirtualPedal();
+
+    pedal.send([0xb1, 33, 127]);
+    expect(pedal.getSnapshot().state.resonatorType).toBe(3);
+    pedal.send([0xb1, 33, 0]);
+
+    expect(pedal.getSnapshot().state.resonatorType).toBe(1);
+    expect(pedal.getSnapshot().log.map((e) => e.text)).toEqual([
+      'CC 33 = 127 → Resonator Type → Clipped (assumed: saved per Slot)',
+      'CC 33 = 0 → Resonator Type → Hybrid (assumed: saved per Slot)',
+    ]);
+  });
+});

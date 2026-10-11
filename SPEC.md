@@ -287,7 +287,7 @@ Layout mirrors the pedal's geometry, not its graphics:
 
 - **Hidden Options panel:**
   - Knobs: L Alt, Spill, R Alt, L EQ, Glue, R EQ, Wet Volume, Ramp Speed.
-  - Spread toggle.
+  - Spread and Resonator Type toggles. Resonator Type is always shown, whatever the Effects.
   - ALT labels follow the Effect. EQ and Wet Volume show a noon detent (double-click resets to 64).
 - **Dip panel:** two banks of 8 switches with tooltips, grouped "Ramp / Expression targets" and "Customize".
 - **Tempo & performance:**
@@ -407,7 +407,7 @@ Raw controls only (ADR 0001). Mode, Variant and Effect are derived by pure funct
 The Working State is held **flat**, keyed by the MIDI map's param IDs (`PARAMS` in `map.ts`), one number per preset-scoped param (`PresetParamId`). Global and performance params (e.g. L/R Hold, CC 105/106) are in the map but kept out of the Working State; Hold lives in `PerformanceState`. Each value is the raw value the editor sends:
 
 - knobs and Hidden Options: 0–127
-- 3-position toggles (Mode toggles, Routing, Spread): position 1 / 2 / 3
+- 3-position toggles (Mode toggles, Routing, Spread, Resonator Type): position 1 / 2 / 3
 - switches (dips): 0 = off, 127 = on
 
 There are no nested per-Channel objects and no booleans. A Channel's controls are found through `CHANNEL_PARAMS` in `map.ts` (e.g. `L: { time: 'lTime', modify: 'lModify', toggle: 'lModeToggle', swap: 'lSwap' }`). Preset files store `params` in exactly this shape (ADR 0002), so param IDs are frozen once released; `schema.ts` handles only the envelope, normalisation and migrations.

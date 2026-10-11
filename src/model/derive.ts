@@ -46,6 +46,14 @@ export function deriveRouting(state: Pick<WorkingState, 'routing'>): Routing {
   return (values.find((v) => v.value === state.routing) ?? values.find((v) => v.value === PARAMS.routing.default)!).label;
 }
 
+export type ResonatorType = (typeof PARAMS.resonatorType.values)[number]['label'];
+
+/** The 5B Sympathetic Resonator's voicing: Hybrid, Clean or Clipped (SPEC.md §3.4). */
+export function deriveResonatorType(state: Pick<WorkingState, 'resonatorType'>): ResonatorType {
+  const { values } = PARAMS.resonatorType;
+  return (values.find((v) => v.value === state.resonatorType) ?? values.find((v) => v.value === PARAMS.resonatorType.default)!).label;
+}
+
 /** Spill feeds the dry signal into the second effect, so it only acts in series (SPEC.md §3.4). */
 export function spillActive(state: Pick<WorkingState, 'routing' | 'spill'>): boolean {
   return deriveRouting(state) !== 'L+R' && state.spill > 0;

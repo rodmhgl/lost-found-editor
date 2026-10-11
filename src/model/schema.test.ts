@@ -28,7 +28,7 @@ describe('serializePreset', () => {
       'params',
     ]);
     expect(file.format).toBe('lost-found-preset');
-    expect(file.schemaVersion).toBe(1);
+    expect(file.schemaVersion).toBe(2);
     expect(typeof file.appVersion).toBe('string');
     expect(Object.keys(file.params).slice(0, 5)).toEqual(['lTime', 'mix', 'rTime', 'lModify', 'rModify']);
     expect(file.params).toMatchObject({ lModify: 90, routing: 2, lSwap: 127, rSubdivision: 3, clockListen: 0 });
@@ -57,6 +57,33 @@ describe('serializePreset', () => {
 describe('parsePreset', () => {
   it('reads back what serializePreset wrote, without warnings', () => {
     expect(parsePreset(serializePreset(shimmer))).toEqual({ ok: true, preset: shimmer, warnings: [] });
+  });
+});
+
+describe('parsePreset migrates older files', () => {
+  /** A schemaVersion 1 file: it predates Resonator Type. */
+  const v1File = () => {
+    const file = JSON.parse(serializePreset(shimmer));
+    delete file.params.resonatorType;
+    return { ...file, schemaVersion: 1 };
+  };
+
+  it('gives a v1 file Resonator Type Clean, without a warning, and saves it as schemaVersion 2', () => {
+    const result = parsePreset(JSON.stringify(v1File()));
+    if (!result.ok) throw new Error(result.error);
+
+    expect(result.preset.params.resonatorType).toBe(2);
+    expect(result.warnings).toEqual([]);
+    expect(JSON.parse(serializePreset(result.preset)).schemaVersion).toBe(2);
+  });
+
+  it('migrates each v1 Preset inside a v1 Bundle', () => {
+    const bundle = { ...JSON.parse(serializeBundle('Old', [], '2026-10-07T09:00:00.000Z')), schemaVersion: 1, presets: [v1File()] };
+    const result = parseLibraryFile(JSON.stringify(bundle));
+    if (!result.ok) throw new Error(result.error);
+
+    expect(result.presets.map((p) => p.params.resonatorType)).toEqual([2]);
+    expect(result.problems).toEqual([]);
   });
 });
 
@@ -89,7 +116,7 @@ describe('parsePreset rejects', () => {
   });
 
   it('a file made by a newer version, rather than loading it best-effort', () => {
-    expect(parse({ ...valid(), schemaVersion: 2 })).toEqual({
+    expect(parse({ ...valid(), schemaVersion: 3 })).toEqual({
       ok: false,
       error: 'Made by a newer version of the editor, please update',
     });
@@ -174,7 +201,7 @@ describe('Bundles', () => {
     const file = JSON.parse(serializeBundle('My Presets', [shimmer, tape], '2026-10-07T09:00:00.000Z'));
 
     expect(Object.keys(file)).toEqual(['format', 'schemaVersion', 'appVersion', 'name', 'exportedAt', 'presets']);
-    expect(file).toMatchObject({ format: 'lost-found-bundle', schemaVersion: 1, name: 'My Presets' });
+    expect(file).toMatchObject({ format: 'lost-found-bundle', schemaVersion: 2, name: 'My Presets' });
     expect(file.exportedAt).toBe('2026-10-07T09:00:00.000Z');
     expect(file.presets).toEqual([JSON.parse(serializePreset(shimmer)), JSON.parse(serializePreset(tape))]);
     expect(file).not.toHaveProperty('id');
@@ -211,7 +238,7 @@ describe('Bundles', () => {
     ['a Bundle with no presets list', JSON.stringify({ format: 'lost-found-bundle', schemaVersion: 1 }), 'Missing presets'],
     [
       'a Bundle made by a newer version',
-      JSON.stringify({ format: 'lost-found-bundle', schemaVersion: 2, presets: [] }),
+      JSON.stringify({ format: 'lost-found-bundle', schemaVersion: 3, presets: [] }),
       'Made by a newer version of the editor, please update',
     ],
     ['a broken Preset file', JSON.stringify({ format: 'lost-found-preset', schemaVersion: 1 }), 'Missing id'],

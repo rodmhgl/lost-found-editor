@@ -169,7 +169,8 @@ test('the layout scales with the window and fits the minimum size', async ({ pag
 
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto('/');
-  expect(await fitsWidth()).toBe(true);
+  // The layout scale is applied after the first render.
+  await expect.poll(fitsWidth).toBe(true);
   const small = await knobWidth();
 
   await page.setViewportSize({ width: 1800, height: 1200 });
