@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ParamDef } from '../midi/map';
 import { helpFor } from './help/ControlHelpTip';
+import { CcNumber } from './CcNumber';
 
 type Props = {
   param: ParamDef;
@@ -56,7 +57,10 @@ export function HoldButton({ param, on, name, onChange }: Props) {
       onBlur={release}
     >
       <span className="hold-name">{name ? `Hold · ${name}` : 'Hold'}</span>
-      <span className="hold-cc">press &amp; hold · CC {param.cc}</span>
+      <span className="hold-cc">
+        press &amp; hold
+        <CcNumber> · CC {param.cc}</CcNumber>
+      </span>
     </button>
   );
 }

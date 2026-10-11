@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type DrawerTab = 'params' | 'monitor' | 'slots' | 'library' | 'help';
+export type DrawerTab = 'params' | 'monitor' | 'slots' | 'library' | 'help' | 'settings';
 
 /** What the Library tab shows next, for a ⌘S that needs the user: Save As, or why the save failed. */
 export type LibraryRequest = { kind: 'saveAs' } | { kind: 'error'; message: string };

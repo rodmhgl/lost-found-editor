@@ -1,0 +1,118 @@
+import { useId, type ReactNode } from 'react';
+import { useEditorStore } from '../../store/editorStore';
+import { KNOB_SENSITIVITIES, SEND_THROTTLE_RANGE, UI_SCALE_RANGE } from '../../store/session';
+import { useSettingsStore } from '../../store/settingsStore';
+
+const UI_SCALE_STEP = 5;
+
+type ControlProps = { id: string; 'aria-describedby': string };
+
+/** One setting: its name labels the control `children` renders, and its help describes it. */
+function Setting({ label, help, children }: { label: string; help: string; children(props: ControlProps): ReactNode }) {
+  const id = useId();
+  return (
+    <div className="setting">
+      <span className="setting-text">
+        <label className="setting-label" htmlFor={id}>
+          {label}
+        </label>
+        <span className="setting-help" id={`${id}-help`}>
+          {help}
+        </span>
+      </span>
+      {children({ id, 'aria-describedby': `${id}-help` })}
+    </div>
+  );
+}
+
+/** The editor's own settings (SPEC.md §5.11), kept between sessions. None of them is sent to the pedal. */
+export function SettingsTab() {
+  const { autoSendAll, sendThrottleMs, setAutoSendAll, setSendThrottleMs } = useEditorStore();
+  const { knobSensitivity, theme, uiScale, showCcNumbers, confirmOverwrite, update } = useSettingsStore();
+
+  return (
+    <div className="settings-tab">
+      <p className="help-hint">The editor remembers these, the Working State and the Slot Map until you next open it.</p>
+      <Setting label="Auto Send All on connect" help="Sends everything whenever the output connects or reconnects.">
+        {(props) => (
+          <input {...props} type="checkbox" checked={autoSendAll} onChange={(e) => setAutoSendAll(e.target.checked)} />
+        )}
+      </Setting>
+      <Setting label="Send throttle" help="The gap between Send All messages. Raise it if the pedal misses some.">
+        {(props) => (
+          <span className="setting-control">
+            <input
+              {...props}
+              type="number"
+              min={SEND_THROTTLE_RANGE.min}
+              max={SEND_THROTTLE_RANGE.max}
+              value={sendThrottleMs}
+              onChange={(e) => {
+                const ms = e.target.valueAsNumber;
+                if (Number.isInteger(ms) && ms >= SEND_THROTTLE_RANGE.min && ms <= SEND_THROTTLE_RANGE.max) setSendThrottleMs(ms);
+              }}
+            />
+            ms
+          </span>
+        )}
+      </Setting>
+      <Setting label="Knob drag sensitivity" help="How far a knob turns as you drag it. Hold ⇧ for fine adjustment.">
+        {(props) => (
+          <select {...props} value={knobSensitivity} onChange={(e) => update({ knobSensitivity: Number(e.target.value) })}>
+            {KNOB_SENSITIVITIES.map((n) => (
+              <option key={n} value={n}>
+                {n === 1 ? 'Normal' : `${n}×`}
+              </option>
+            ))}
+          </select>
+        )}
+      </Setting>
+      <Setting label="Theme" help="A dark theme is to follow.">
+        {(props) => (
+          <select {...props} value={theme} onChange={() => update({ theme: 'light' })}>
+            <option value="light">Light</option>
+            <option value="dark" disabled>
+              Dark (coming later)
+            </option>
+          </select>
+        )}
+      </Setting>
+      <Setting label="UI scale" help="On top of the layout’s own fit to the window.">
+        {(props) => (
+          <span className="setting-control">
+            <input
+              {...props}
+              type="range"
+              min={UI_SCALE_RANGE.min}
+              max={UI_SCALE_RANGE.max}
+              step={UI_SCALE_STEP}
+              value={uiScale}
+              onChange={(e) => update({ uiScale: e.target.valueAsNumber })}
+            />
+            <output className="setting-value">{uiScale}%</output>
+          </span>
+        )}
+      </Setting>
+      <Setting label="Show CC numbers" help="Labels each control with the CC that sets it.">
+        {(props) => (
+          <input
+            {...props}
+            type="checkbox"
+            checked={showCcNumbers}
+            onChange={(e) => update({ showCcNumbers: e.target.checked })}
+          />
+        )}
+      </Setting>
+      <Setting label="Confirm before overwrite" help="Storing to a Slot asks for a second click first.">
+        {(props) => (
+          <input
+            {...props}
+            type="checkbox"
+            checked={confirmOverwrite}
+            onChange={(e) => update({ confirmOverwrite: e.target.checked })}
+          />
+        )}
+      </Setting>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { HelpTab } from '../help/HelpTab';
 import { LibraryTab } from './LibraryTab';
 import { MidiMonitor } from './MidiMonitor';
 import { ParamTable } from './ParamTable';
+import { SettingsTab } from './SettingsTab';
 import { SlotsTab } from './SlotsTab';
 
 const TABS: { id: DrawerTab; label: string }[] = [
@@ -13,10 +14,11 @@ const TABS: { id: DrawerTab; label: string }[] = [
   { id: 'slots', label: 'Slots' },
   { id: 'library', label: 'Library' },
   { id: 'help', label: 'Help' },
+  { id: 'settings', label: 'Settings' },
 ];
 
 /**
- * A slide-over with the parameter table, the MIDI Monitor, the Slot Map, the Library and Help. Inert while closed;
+ * A slide-over with the parameter table, the MIDI Monitor, the Slot Map, the Library, Help and Settings. Inert while closed;
  * Escape closes it.
  */
 export function DataDrawer() {
@@ -64,6 +66,7 @@ export function DataDrawer() {
         {drawerTab === 'slots' && <SlotsTab />}
         {drawerTab === 'library' && <LibraryTab />}
         {drawerTab === 'help' && <HelpTab />}
+        {drawerTab === 'settings' && <SettingsTab />}
       </div>
     </aside>
   );

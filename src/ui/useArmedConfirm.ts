@@ -5,9 +5,10 @@ const CONFIRM_MS = 5000;
 
 /**
  * Two-click confirmation for actions that can't be undone: the first click arms, a second within a few
- * seconds runs `action`. Pass `resetKey` to disarm whenever what the action targets changes.
+ * seconds runs `action`. Pass `resetKey` to disarm whenever what the action targets changes. With `enabled` false
+ * the first click runs it.
  */
-export function useArmedConfirm(action: () => void, resetKey?: unknown) {
+export function useArmedConfirm(action: () => void, resetKey?: unknown, enabled = true) {
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -15,7 +16,7 @@ export function useArmedConfirm(action: () => void, resetKey?: unknown) {
 
   const click = () => {
     clearTimeout(timer.current);
-    if (!armed) {
+    if (!armed && enabled) {
       setArmed(true);
       timer.current = setTimeout(() => setArmed(false), CONFIRM_MS);
       return;

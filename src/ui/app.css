@@ -744,10 +744,24 @@ button:disabled {
 .knob-value {
   font: 500 12px var(--font-mono);
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .knob-small .knob-value {
   font-size: 11px;
+}
+
+.knob-cc::before {
+  content: ' · ';
+}
+
+/* Hidden Options knobs are too narrow for the CC beside the value. */
+.knob-small .knob-cc {
+  display: block;
+}
+
+.knob-small .knob-cc::before {
+  content: none;
 }
 
 /* ── Toggles ────────────────────────────────────────────────────────── */
@@ -1314,15 +1328,15 @@ button:disabled {
 }
 
 .drawer-tab {
-  padding: 0 18px;
+  padding: 0 11px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border: 0;
   border-right: 1px solid var(--rule-light);
   background: transparent;
   font: 600 11px var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1841,6 +1855,66 @@ button:disabled {
   padding: 6px 8px;
   border: 1px solid var(--ink);
   background: var(--card);
+}
+
+/* ── Settings ───────────────────────────────────────────────────────── */
+
+.settings-tab {
+  max-width: 480px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-label {
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.setting-help {
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.setting input[type='checkbox'],
+.setting input[type='range'] {
+  accent-color: var(--ink);
+}
+
+.setting input[type='number'],
+.setting select {
+  font: 500 12px var(--font-mono);
+}
+
+.setting input[type='number'] {
+  width: 56px;
+}
+
+.setting-value {
+  min-width: 40px;
+  text-align: right;
+  color: var(--ink);
 }
 
 /* ── Help ───────────────────────────────────────────────────────────── */

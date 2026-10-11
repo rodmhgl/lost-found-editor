@@ -1,8 +1,9 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { clampToParam, type ParamDef } from '../midi/map';
 import { useEditorStore } from '../store/editorStore';
+import { useSettingsStore } from '../store/settingsStore';
 
-/** Value units per pixel dragged; ⇧ for fine adjustment (SPEC.md §5.11). */
+/** Value units per pixel dragged at the default knob drag sensitivity; ⇧ for fine adjustment (SPEC.md §5.11). */
 const DRAG_UNITS_PER_PX = 0.55;
 const FINE_UNITS_PER_PX = 0.12;
 const PAGE_STEP = 10;
@@ -58,7 +59,8 @@ export function useValueDrag<T extends HTMLElement>(param: ParamDef, value: numb
     onPointerMove(e: PointerEvent<T>) {
       if (!drag.current) return;
       const delta = e.clientX - drag.current.x - (e.clientY - drag.current.y);
-      change(drag.current.value + delta * (e.shiftKey ? FINE_UNITS_PER_PX : DRAG_UNITS_PER_PX));
+      const unitsPerPx = (e.shiftKey ? FINE_UNITS_PER_PX : DRAG_UNITS_PER_PX) * useSettingsStore.getState().knobSensitivity;
+      change(drag.current.value + delta * unitsPerPx);
     },
     onPointerUp: endDrag,
     onPointerCancel: endDrag,

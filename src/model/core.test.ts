@@ -36,6 +36,28 @@ describe('the initial Editor State', () => {
   });
 });
 
+describe('restore', () => {
+  const working = { ...defaultWorkingState(), mix: 100 };
+  const slotMap = { 5: { slot: 5, snapshot: working, name: 'Untitled', writtenAt: '2026-10-05T12:00:00.000Z' } };
+
+  it('takes up the last session’s Working State, Slot Map and MIDI channel, sending nothing', () => {
+    const { state, messages } = dispatch(fresh(), { type: 'restore', working, slotMap, midiChannel: 7 });
+
+    expect(messages).toEqual([]);
+    expect(state.working).toEqual(working);
+    expect(state.slotMap).toEqual(slotMap);
+    expect(state.global.midiChannel).toBe(7);
+  });
+
+  it('is Possibly Stale, with no undo history: the pedal may have been changed since', () => {
+    const edited = run(fresh(), { type: 'sendAllFinished' }, set('mix', 10)).state;
+    const { state } = dispatch(edited, { type: 'restore', working, slotMap, midiChannel: 2 });
+
+    expect(state.sync).toEqual({ status: 'possiblyStale', unknownModes: { L: false, R: false } });
+    expect(state.history).toEqual(EMPTY_HISTORY);
+  });
+});
+
 describe('setParam', () => {
   it('setting Mix to 100 on MIDI channel 2 sends B1 0F 64', () => {
     const result = dispatch(fresh(), set('mix', 100));

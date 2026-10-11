@@ -1,6 +1,7 @@
 import { PARAMS, type ParamDef, type PresetParamId } from '../../midi/map';
 import type { WorkingState } from '../../model/state';
 import { DipSwitch } from '../DipSwitch';
+import { CcNumber } from '../CcNumber';
 
 /** The labels printed beside each dip. */
 const SHORT: Partial<Record<PresetParamId, string>> = {
@@ -37,7 +38,8 @@ export function DipPanel({ state, setParam }: { state: WorkingState; setParam(id
         return (
           <div key={group} className="dip-bank" role="group" aria-label={title}>
             <div className="dip-bank-title">
-              {title} · {ccs}
+              {title}
+              <CcNumber> · {ccs}</CcNumber>
             </div>
             <div className="dip-bank-switches">
               {dips.map((p) => (

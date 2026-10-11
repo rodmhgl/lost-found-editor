@@ -8,6 +8,10 @@ describe('Sync Status', () => {
     expect(INITIAL_SYNC_STATUS).toBe('possiblyStale');
   });
 
+  it.each(ALL)('becomes Possibly Stale on launch from the last session’s %s', (status) => {
+    expect(nextSyncStatus(status, 'launch')).toBe('possiblyStale');
+  });
+
   it.each(ALL)('becomes In Sync after Send All from %s', (status) => {
     expect(nextSyncStatus(status, 'sendAll')).toBe('inSync');
   });

@@ -1,5 +1,6 @@
 import type { ParamDef } from '../midi/map';
 import { helpFor } from './help/ControlHelpTip';
+import { CcNumber } from './CcNumber';
 
 type Props = { param: ParamDef; on: boolean; onToggle(): void };
 
@@ -8,7 +9,8 @@ export function SwitchButton({ param, on, onToggle }: Props) {
   return (
     <button type="button" className="switch-button" aria-pressed={on} {...helpFor(param)} onClick={onToggle}>
       <span className="switch-label">
-        {param.label} · CC {param.cc}
+        {param.label}
+        <CcNumber> · CC {param.cc}</CcNumber>
       </span>
       <span className="switch-state">{on ? 'On' : 'Off'}</span>
     </button>

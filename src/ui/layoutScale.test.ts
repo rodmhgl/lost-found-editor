@@ -25,4 +25,10 @@ describe('layoutScale', () => {
   it('stops growing at 200%', () => {
     expect(layoutScale(LAYOUT_WIDTH * 4, LAYOUT_HEIGHT * 4)).toBe(2);
   });
+
+  it('applies the UI scale setting on top of the fit to the window, past its limits', () => {
+    expect(layoutScale(LAYOUT_WIDTH, LAYOUT_HEIGHT, 150)).toBe(1.5);
+    expect(layoutScale(LAYOUT_WIDTH * 4, LAYOUT_HEIGHT * 4, 200)).toBe(4);
+    expect(layoutScale(600, 400, 75)).toBeCloseTo(layoutScale(600, 400) * 0.75);
+  });
 });

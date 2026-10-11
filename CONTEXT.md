@@ -73,6 +73,10 @@ _Avoid_: Shadow map
 **Global Settings**:
 Pedal/editor settings that are not part of a Preset: MIDI channel, Dry Kill. (Clock Listen is saved per Slot, so it belongs to the Preset.)
 
+**Settings**:
+The editor's own preferences (auto Send All, send throttle, knob drag sensitivity, theme, UI scale, CC numbers, confirm before overwrite). Never sent to the pedal; kept between sessions.
+_Avoid_: Preferences, options; don't confuse with **Global Settings**, which the pedal holds
+
 **Performance Controls**:
 Momentary actions never stored in a Preset: Hold, Expression, Ramping on/off, Tap Tempo, and the pedal Random triggers (Random L, R or Both Modes).
 

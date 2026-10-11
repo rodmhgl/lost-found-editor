@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { ParamDef } from '../midi/map';
 import { helpFor } from './help/ControlHelpTip';
 import { useValueDrag } from './useValueDrag';
+import { CcNumber } from './CcNumber';
 
 const SWEEP_DEG = 270;
 
@@ -54,7 +55,12 @@ export function Knob({ param, value, onChange, caption, readout, bipolar, size =
       </div>
       <div className="knob-text">
         <div className="knob-label">{caption ?? param.label}</div>
-        <div className="knob-value">{value}</div>
+        <div className="knob-value">
+          {value}
+          <CcNumber>
+            <span className="knob-cc">CC {param.cc}</span>
+          </CcNumber>
+        </div>
       </div>
     </div>
   );

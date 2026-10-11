@@ -4,6 +4,7 @@ import { useEditorStore } from '../../store/editorStore';
 import { helpFor } from '../help/ControlHelpTip';
 import { SwitchButton } from '../SwitchButton';
 import { commandKeys } from '../useShortcuts';
+import { CcNumber } from '../CcNumber';
 
 /** How long the Tap button flashes per tap. */
 const TAP_FLASH_MS = 120;
@@ -102,7 +103,9 @@ export function TempoPanel() {
           onClick={tap}
         >
           <span className="tap-label">Tap</span>
-          <span className="tap-cc">CC {PARAMS.tap.cc}</span>
+          <CcNumber>
+            <span className="tap-cc">CC {PARAMS.tap.cc}</span>
+          </CcNumber>
         </button>
         <div className="tempo-readouts">
           <output className="bpm" aria-label="BPM">

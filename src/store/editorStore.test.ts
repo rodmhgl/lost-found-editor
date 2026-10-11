@@ -6,6 +6,8 @@ import { sendAllOrder } from '../model/core';
 import type { SlotOrigin } from '../model/slotMap';
 import type { SyncStatus } from '../model/sync';
 import { createEditorStore } from './editorStore';
+import { DEFAULT_SETTINGS, SESSION_VERSION, type Session } from './session';
+import { defaultWorkingState } from '../model/state';
 
 let virtualPedal: VirtualPedal;
 let useEditorStore: ReturnType<typeof createEditorStore>;
@@ -194,6 +196,58 @@ describe('connecting an output', () => {
     expect(fake.output.send.mock.calls.length).toBeLessThan(sendAllOrder().length);
     expect(useEditorStore.getState().editor.sync.status).toBe('possiblyStale');
     expect(useEditorStore.getState().sendingAll).toBe(false);
+  });
+});
+
+describe('restoring the last session', () => {
+  const working = { ...defaultWorkingState(), mix: 100, lModeToggle: 3 };
+  const session: Session = {
+    version: SESSION_VERSION,
+    working,
+    source: null,
+    slotMap: { 5: { slot: 5, snapshot: working, name: 'Untitled', writtenAt: NOW } },
+    midiChannel: 2,
+    outputId: 'out-1',
+    inputId: 'in-1',
+    settings: { ...DEFAULT_SETTINGS, sendThrottleMs: 7 },
+  };
+
+  it('takes up its Working State, Slot Map, devices and Send All settings, Possibly Stale and sending nothing', async () => {
+    setSyncStatus('inSync');
+    useEditorStore.getState().restore({ ...session, settings: { ...session.settings, autoSendAll: false } });
+    await vi.runAllTimersAsync();
+
+    expect(useEditorStore.getState()).toMatchObject({
+      editor: { working, slotMap: session.slotMap, sync: { status: 'possiblyStale' } },
+      outputId: 'out-1',
+      inputId: 'in-1',
+      autoSendAll: false,
+      sendThrottleMs: 7,
+    });
+    expect(useEditorStore.getState().sent).toEqual([]);
+  });
+
+  it('connects to the restored output and input once Web MIDI lists them, Sending All on connect', async () => {
+    useEditorStore.getState().restore(session);
+    const fake = fakeMidiAccess();
+    vi.stubGlobal('navigator', { requestMIDIAccess: async () => fake.access });
+    await useEditorStore.getState().connectWebMidi();
+    await vi.runAllTimersAsync();
+
+    expect(fake.output.send).toHaveBeenCalledTimes(sendAllOrder().length);
+    expect(fake.output.send).toHaveBeenCalledWith(controlChange(2, PARAMS.mix.cc, 100));
+    expect(useEditorStore.getState().editor.sync.status).toBe('inSync');
+
+    fake.play([0xb1, 17, 90]);
+    expect(useEditorStore.getState().editor.working.lModify).toBe(90);
+  });
+
+  it('paces Send All by the send throttle', async () => {
+    useEditorStore.getState().setSendThrottleMs(20);
+    void useEditorStore.getState().sendAll();
+    await vi.advanceTimersByTimeAsync(20 * 3);
+
+    expect(loggedCcs(0)).toHaveLength(4);
   });
 });
 

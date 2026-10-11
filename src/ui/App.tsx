@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { PARAMS } from '../midi/map';
 import { useEditorStore, virtualPedal } from '../store/editorStore';
+import { useSettingsStore } from '../store/settingsStore';
 import { ConnectionBar, WebMidiNote } from './ConnectionBar';
 import { DataDrawer } from './drawer/DataDrawer';
 import { ControlHelpTip } from './help/ControlHelpTip';
@@ -22,8 +24,13 @@ export function App() {
   const unknownModes = useEditorStore((s) => s.editor.sync.unknownModes);
   const setParam = useEditorStore((s) => s.setParam);
   const channelProps = { state: working, performance, setParam };
+  const theme = useSettingsStore((s) => s.theme);
   useShortcuts();
   useLayoutScale();
+  // app.css themes the page from this.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   return (
     <div className="app">

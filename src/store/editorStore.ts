@@ -12,12 +12,10 @@ import type { SlotOrigin } from '../model/slotMap';
 import { INITIAL_TAP_STATE, nextTap, type TapState } from '../model/tempo';
 import type { WorkingState } from '../model/state';
 import { logSent, type SentMessage } from './monitor';
+import { DEFAULT_SETTINGS, type Session } from './session';
 
 /** How long the Test button holds the R Footswitch on, so the LED change is visible. */
 const TEST_HOLD_MS = 600;
-
-/** Gap between Send All messages (SPEC.md §5.1). */
-export const DEFAULT_SEND_THROTTLE_MS = 2;
 
 /** Continuous controls send at most one message per this many ms each (SPEC.md §5.11). */
 const CONTINUOUS_SEND_MS = 5;
@@ -117,6 +115,12 @@ type EditorStore = {
    */
   sendAll(): Promise<boolean>;
   setAutoSendAll(on: boolean): void;
+  setSendThrottleMs(ms: number): void;
+  /**
+   * At launch, takes up what the last session left: its Working State (Possibly Stale), Slot Map, MIDI channel,
+   * devices and Send All settings. Sends nothing; a restored Web MIDI output connects once Web MIDI lists it.
+   */
+  restore(session: Session): void;
   setMidiChannel(midiChannel: number): void;
   setOutput(id: string): void;
   /** Selects the MIDI input Pass-through hears, or none. */
@@ -198,6 +202,9 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       };
       webMidi.onPortsChange(refresh);
       webMidi.onMessage((bytes) => get().receive(bytes));
+      // Selected before Web MIDI was ready: restored from the last session.
+      if (!get().isOutputVirtual()) webMidi.selectOutput(get().outputId);
+      webMidi.selectInput(get().inputId);
       set({ webMidi, webMidiStatus: 'available' });
       refresh();
     };
@@ -210,8 +217,8 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       outputId: VIRTUAL_PEDAL_PORT.id,
       inputs: [],
       inputId: null,
-      autoSendAll: true,
-      sendThrottleMs: DEFAULT_SEND_THROTTLE_MS,
+      autoSendAll: DEFAULT_SETTINGS.autoSendAll,
+      sendThrottleMs: DEFAULT_SETTINGS.sendThrottleMs,
       sendingAll: false,
       sent: [],
       selectedSlot: 1,
@@ -295,6 +302,17 @@ export function createEditorStore(virtualPedal: VirtualPedal, deps: EditorDeps =
       },
       setAutoSendAll(autoSendAll) {
         set({ autoSendAll });
+      },
+      setSendThrottleMs(sendThrottleMs) {
+        set({ sendThrottleMs });
+      },
+      restore({ working, slotMap, midiChannel, outputId, inputId, settings }) {
+        apply({ type: 'restore', working, slotMap, midiChannel });
+        const { autoSendAll, sendThrottleMs } = settings;
+        set({ outputId, inputId, autoSendAll, sendThrottleMs });
+        const { webMidi } = get();
+        webMidi?.selectOutput(get().isOutputVirtual() ? null : outputId);
+        webMidi?.selectInput(inputId);
       },
       setMidiChannel(midiChannel) {
         apply({ type: 'setMidiChannel', midiChannel });

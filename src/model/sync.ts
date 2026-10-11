@@ -9,6 +9,8 @@ export type SyncStatus = 'inSync' | 'possiblyStale' | 'unknown';
 /** What can move the Sync Status. */
 export type SyncEvent =
   | 'sendAll'
+  /** The editor has started, from defaults or the last session. */
+  | 'launch'
   | 'reconnect'
   | 'live'
   | 'factoryReset'
@@ -43,6 +45,7 @@ export function nextSyncStatus(status: SyncStatus, event: SyncEvent): SyncStatus
     // The Slot holds what the editor last stored there, and the Working State is now that snapshot.
     case 'recallKnown':
       return 'inSync';
+    case 'launch':
     case 'reconnect':
     // Live follows the physical knobs, a Factory Reset puts back defaults, and a newly loaded Working State
     // hasn't reached the pedal yet: none of them is the Working State.

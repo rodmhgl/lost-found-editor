@@ -51,6 +51,8 @@ export type EditorAction =
   | { type: 'redo' }
   /** A whole new Working State (a recalled Preset, or New). Sends nothing: the store follows it with Send All. */
   | { type: 'load'; working: WorkingState }
+  /** At launch, what the last session left (SPEC.md §5.11). Sends nothing. */
+  | { type: 'restore'; working: WorkingState; slotMap: SlotMap; midiChannel: number }
   /** PC n. */
   | { type: 'recall'; slot: number }
   /** PC 0. */
@@ -120,6 +122,12 @@ export function dispatch(state: EditorState, action: EditorAction): CoreResult {
     case 'load':
       // Earlier steps belong to another state. Until Send All finishes, the pedal still holds some of the old one.
       return { state: sync({ ...state, working: action.working, history: history.EMPTY_HISTORY }, 'loaded'), messages: [] };
+    case 'restore': {
+      const { working, slotMap, midiChannel } = action;
+      // The pedal may have been changed since, and earlier steps belong to the last session.
+      const restored = { ...withMidiChannel(state, midiChannel), working, slotMap, history: history.EMPTY_HISTORY };
+      return { state: sync(restored, 'launch'), messages: [] };
+    }
     case 'recall':
       return { state: recall(state, action.slot), messages: [pc(action.slot)] };
     case 'live':

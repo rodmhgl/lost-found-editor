@@ -68,7 +68,7 @@ export function presetName(input: string): string | null {
   return name || null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Reads a Preset file. `format` decides what a file is; the extension is ignored. Newer schema versions are
@@ -152,6 +152,11 @@ function readPreset(file: unknown): ParseResult {
     },
     warnings,
   };
+}
+
+/** A Working State from anything stored, normalised as a Preset file's params are, without the warnings. */
+export function readWorkingState(raw: unknown): WorkingState {
+  return readParams(isObject(raw) ? raw : {}, []);
 }
 
 /**

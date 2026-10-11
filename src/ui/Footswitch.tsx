@@ -1,5 +1,6 @@
 import { isOn, type ParamDef } from '../midi/map';
 import { helpFor } from './help/ControlHelpTip';
+import { CcNumber } from './CcNumber';
 
 type Props = {
   param: ParamDef;
@@ -22,7 +23,10 @@ export function Footswitch({ param, value, onChange }: Props) {
       <span className="led" aria-hidden="true" />
       <span>
         <span className="footswitch-state">{on ? 'On' : 'Bypassed'}</span>
-        <span className="footswitch-cc">Footswitch · CC {param.cc}</span>
+        <span className="footswitch-cc">
+          Footswitch
+          <CcNumber> · CC {param.cc}</CcNumber>
+        </span>
       </span>
     </button>
   );
