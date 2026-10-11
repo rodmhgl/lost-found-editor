@@ -351,6 +351,24 @@ export const PARAMS = {
     default: 2,
     help: 'Which Channels get stereo spread (with the Spread dip on): Left only, both, or Right only.',
   },
+  // Firmware 2.0 (SPEC.md §4.3): older firmware ignores CC 33. Saved per Slot is assumed (hardware check #16).
+  resonatorType: {
+    id: 'resonatorType',
+    label: 'Resonator Type',
+    cc: 33,
+    kind: 'toggle3',
+    values: [
+      { label: 'Hybrid', value: 1 },
+      { label: 'Clean', value: 2 },
+      { label: 'Clipped', value: 3 },
+    ],
+    group: 'hidden',
+    scope: 'preset',
+    min: 1,
+    max: 3,
+    default: 2,
+    help: 'Voicing of the 5B Sympathetic Resonator (firmware 2.0+). Hybrid sits between the two; Clean is the original, compressed voicing; Clipped soft-clips the resonators for saturation. Only affects 5B.',
+  },
   rFootswitch: {
     id: 'rFootswitch',
     label: 'R Footswitch',

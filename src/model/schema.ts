@@ -9,7 +9,7 @@ export const PRESET_FORMAT = 'lost-found-preset';
 export const BUNDLE_FORMAT = 'lost-found-bundle';
 
 /** Bump with a migration whenever a preset param is added, a param ID is renamed or what a value means changes (ADR 0002). */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type Preset = {
   /** The Preset's identity: survives Rename; New, Save As and Duplicate make a new one. */
@@ -138,7 +138,7 @@ function readPreset(file: unknown): ParseResult {
   if ((file.name as string).trim().length > MAX_NAME_LENGTH) {
     warnings.push(`Name longer than ${MAX_NAME_LENGTH} characters: shortened`);
   }
-  const params = readParams(isObject(file.params) ? file.params : {}, warnings);
+  const params = readParams(migrateParams(isObject(file.params) ? file.params : {}, file.schemaVersion as number), warnings);
   const date = (v: unknown) => (typeof v === 'string' ? v : new Date(0).toISOString());
   return {
     ok: true,
@@ -152,6 +152,20 @@ function readPreset(file: unknown): ParseResult {
     },
     warnings,
   };
+}
+
+/**
+ * Each step brings a file's params from one `schemaVersion` to the next (ADR 0002): step i upgrades version i + 1.
+ * A param a step adds takes its map default without a warning: the file isn't missing it.
+ */
+const MIGRATIONS: ((params: Record<string, unknown>) => Record<string, unknown>)[] = [
+  // v1 → v2 adds Resonator Type (firmware 2.0).
+  (params) => ({ ...params, resonatorType: PARAMS.resonatorType.default }),
+];
+
+/** A file's params brought up to `SCHEMA_VERSION`, one step at a time. */
+function migrateParams(params: Record<string, unknown>, schemaVersion: number): Record<string, unknown> {
+  return MIGRATIONS.slice(schemaVersion - 1).reduce((migrated, step) => step(migrated), params);
 }
 
 /** A Working State from anything stored, normalised as a Preset file's params are, without the warnings. */

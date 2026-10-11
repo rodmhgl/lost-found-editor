@@ -17,6 +17,18 @@ export function HiddenOptionsPanel({ state, setParam }: Props) {
   const knob = (id: PresetParamId) => (
     <Knob param={PARAMS[id]} value={state[id]} size="small" onChange={(v) => setParam(id, v)} />
   );
+  const toggle = (id: 'spread' | 'resonatorType') => (
+    <div className="hidden-toggle">
+      <Toggle3
+        param={PARAMS[id]}
+        value={state[id]}
+        variant="segmented"
+        size="small"
+        showLegend
+        onChange={(v) => setParam(id, v)}
+      />
+    </div>
+  );
 
   return (
     <section id={HIDDEN_OPTIONS_ID} className="hidden-strip hidden-master" aria-labelledby="hidden-options-heading">
@@ -27,16 +39,9 @@ export function HiddenOptionsPanel({ state, setParam }: Props) {
       {knob('glue')}
       {knob('wetVolume')}
       {knob('rampSpeed')}
-      <div className="hidden-spread">
-        <Toggle3
-          param={PARAMS.spread}
-          value={state.spread}
-          variant="segmented"
-          size="small"
-          showLegend
-          onChange={(v) => setParam('spread', v)}
-        />
-      </div>
+      {toggle('spread')}
+      {/* Shown whatever the Effects: it only affects 5B, but is set whether or not a Channel is on 5B. */}
+      {toggle('resonatorType')}
     </section>
   );
 }

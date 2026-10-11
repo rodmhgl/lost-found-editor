@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { CHANNEL_PARAMS, PARAMS, isOn } from '../midi/map';
-import { channelLabels, deriveRouting } from '../model/derive';
+import { channelLabels, deriveResonatorType, deriveRouting } from '../model/derive';
 import type { VirtualPedal } from '../midi/transport/virtual';
 
 const CHANNEL_NAMES = { L: 'Left', R: 'Right' } as const;
@@ -25,6 +25,12 @@ export function VirtualPedalView({ pedal }: { pedal: VirtualPedal }) {
         <dt>{PARAMS.routing.label}</dt>
         <dd>
           <output aria-label={PARAMS.routing.label}>{deriveRouting(state)}</output>
+        </dd>
+        <dt>
+          {PARAMS.resonatorType.label} <span className="is-muted">(assumed: saved per Slot)</span>
+        </dt>
+        <dd>
+          <output aria-label={PARAMS.resonatorType.label}>{deriveResonatorType(state)}</output>
         </dd>
         {(['L', 'R'] as const).map((channel) => {
           const name = CHANNEL_NAMES[channel];
