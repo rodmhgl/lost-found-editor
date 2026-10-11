@@ -5,7 +5,9 @@ import { MODIFIED_HELP, useLibraryStore, useWorkingStateModified } from '../stor
 import { useLayoutStore } from '../store/layoutStore';
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../model/sync';
 import { MIDI_CHANNELS, midiChannelLabel } from './midiChannels';
+import { DATA_BUTTON_ID, DATA_DRAWER_ID } from './domIds';
 import { StoreButton } from './StoreButton';
+import { commandKeys } from './useShortcuts';
 
 const SYNC_STATUS_HELP: Record<SyncStatus, string> = {
   inSync: 'The pedal should match the editor: everything was sent. Touching the pedal’s own controls isn’t detected.',
@@ -132,7 +134,7 @@ export function ConnectionBar() {
           type="button"
           className={`bar-button${helpOpen ? ' is-inverted' : ''}`}
           aria-expanded={helpOpen}
-          aria-controls="data-drawer"
+          aria-controls={DATA_DRAWER_ID}
           aria-keyshortcuts="?"
           title="Effects, Getting connected, and how to see any control’s help. Shortcut: ?"
           onClick={toggleHelp}
@@ -140,10 +142,11 @@ export function ConnectionBar() {
           Help ?
         </button>
         <button
+          id={DATA_BUTTON_ID}
           type="button"
           className={`bar-button${drawerOpen ? ' is-inverted' : ''}`}
           aria-expanded={drawerOpen}
-          aria-controls="data-drawer"
+          aria-controls={DATA_DRAWER_ID}
           onClick={toggleDrawer}
         >
           Data {drawerOpen ? '◂' : '▸'}
@@ -152,7 +155,8 @@ export function ConnectionBar() {
           type="button"
           className="bar-button"
           disabled={!connected || sendingAll}
-          title="Sends every control in the editor to the pedal, so the two match."
+          aria-keyshortcuts={commandKeys('E').aria}
+          title={`Sends every control in the editor to the pedal, so the two match. Shortcut: ${commandKeys('E').label}`}
           onClick={() => sendAll()}
         >
           Send All

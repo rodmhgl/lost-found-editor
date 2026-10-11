@@ -3,8 +3,8 @@ import { useEditorStore, virtualPedal } from '../store/editorStore';
 import { ConnectionBar, WebMidiNote } from './ConnectionBar';
 import { DataDrawer } from './drawer/DataDrawer';
 import { ControlHelpTip } from './help/ControlHelpTip';
-import { useHelpShortcut } from './help/useHelpShortcut';
 import { Knob } from './Knob';
+import { useLayoutScale } from './layoutScale';
 import { ChannelPanel } from './panels/ChannelPanel';
 import { DipPanel } from './panels/DipPanel';
 import { GlobalSettingsPanel } from './panels/GlobalSettingsPanel';
@@ -12,7 +12,7 @@ import { HiddenOptionsPanel } from './panels/HiddenOptionsPanel';
 import { RoutingPanel } from './panels/RoutingPanel';
 import { TempoPanel } from './panels/TempoPanel';
 import { SlotRail } from './SlotRail';
-import { useUndoShortcuts } from './useUndoShortcuts';
+import { useShortcuts } from './useShortcuts';
 import { VirtualPedalView } from './VirtualPedalView';
 
 /** The console: Left Channel, centre controls and Right Channel, as on the pedal (SPEC.md §5.4). */
@@ -22,8 +22,8 @@ export function App() {
   const unknownModes = useEditorStore((s) => s.editor.sync.unknownModes);
   const setParam = useEditorStore((s) => s.setParam);
   const channelProps = { state: working, performance, setParam };
-  useUndoShortcuts();
-  useHelpShortcut();
+  useShortcuts();
+  useLayoutScale();
 
   return (
     <div className="app">

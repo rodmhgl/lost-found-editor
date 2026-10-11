@@ -3,6 +3,7 @@ import { PARAMS, RANDOM_PARAMS, isOn, switchValue, type RandomTarget } from '../
 import { useEditorStore } from '../../store/editorStore';
 import { helpFor } from '../help/ControlHelpTip';
 import { SwitchButton } from '../SwitchButton';
+import { commandKeys } from '../useShortcuts';
 
 /** How long the Tap button flashes per tap. */
 const TAP_FLASH_MS = 120;
@@ -96,6 +97,7 @@ export function TempoPanel() {
         <button
           type="button"
           className={`tap-button${flash ? ' is-flashing' : ''}`}
+          aria-keyshortcuts="Space"
           {...helpFor(PARAMS.tap)}
           onClick={tap}
         >
@@ -141,6 +143,7 @@ export function TempoPanel() {
               type="button"
               className="random-button"
               aria-label={param.label}
+              aria-keyshortcuts={target === 'both' ? commandKeys('R').aria : undefined}
               {...helpFor(param)}
               onClick={() => random(target)}
             >

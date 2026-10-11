@@ -83,15 +83,17 @@ export function ControlHelpTip() {
 
   if (!target || !target.el.isConnected) return null;
   const help = describeControl(target.id, editor);
-  const rect = target.el.getBoundingClientRect();
+  // The page is zoomed (layoutScale.ts) but the card is placed in the layout's own px, so measure in those.
+  const zoom = document.documentElement.currentCSSZoom || 1;
+  const box = target.el.getBoundingClientRect();
+  const rect = { left: box.left / zoom, top: box.top / zoom, bottom: box.bottom / zoom, width: box.width / zoom, height: box.height / zoom };
+  const windowWidth = window.innerWidth / zoom;
+  const windowHeight = window.innerHeight / zoom;
   // Below the control in the top half of the window, above it in the bottom half.
-  const below = rect.top + rect.height / 2 < window.innerHeight / 2;
+  const below = rect.top + rect.height / 2 < windowHeight / 2;
   const style = {
-    left: Math.min(
-      Math.max(GAP_PX + TIP_HALF_WIDTH_PX, rect.left + rect.width / 2),
-      window.innerWidth - GAP_PX - TIP_HALF_WIDTH_PX,
-    ),
-    ...(below ? { top: rect.bottom + GAP_PX } : { bottom: window.innerHeight - rect.top + GAP_PX }),
+    left: Math.min(Math.max(GAP_PX + TIP_HALF_WIDTH_PX, rect.left + rect.width / 2), windowWidth - GAP_PX - TIP_HALF_WIDTH_PX),
+    ...(below ? { top: rect.bottom + GAP_PX } : { bottom: windowHeight - rect.top + GAP_PX }),
   };
 
   return (

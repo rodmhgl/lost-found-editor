@@ -1,5 +1,6 @@
 import { PARAMS, type PresetParamId } from '../../midi/map';
 import type { WorkingState } from '../../model/state';
+import { HIDDEN_OPTIONS_ID } from '../domIds';
 import { Knob } from '../Knob';
 import { Toggle3 } from '../Toggle3';
 
@@ -18,7 +19,7 @@ export function HiddenOptionsPanel({ state, setParam }: Props) {
   );
 
   return (
-    <section className="hidden-strip hidden-master" aria-labelledby="hidden-options-heading">
+    <section id={HIDDEN_OPTIONS_ID} className="hidden-strip hidden-master" aria-labelledby="hidden-options-heading">
       <h2 id="hidden-options-heading" className="strip-label">
         Hidden · Master
       </h2>

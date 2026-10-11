@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { effectSummary, usesEffect } from '../../model/derive';
 import { EFFECTS, type EffectId } from '../../model/effects';
 import { MAX_NAME_LENGTH } from '../../model/schema';
@@ -12,7 +12,9 @@ import {
   type ImportFile,
   type LibraryEntry,
 } from '../../store/library';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useArmedConfirm } from '../useArmedConfirm';
+import { commandKeys } from '../useShortcuts';
 
 type Editing = { kind: 'saveAs' } | { kind: 'rename'; id: string } | null;
 
@@ -58,6 +60,19 @@ export function LibraryTab() {
     }
   };
   const closeIfDone = (ok: boolean) => ok && setEditing(null);
+  const saveWorking = () =>
+    runFileAction(async () => {
+      if (!(await save())) setEditing({ kind: 'saveAs' });
+    });
+
+  // ⌘S that needed the user: a Working State with no Preset yet, or a save that failed.
+  const libraryRequest = useLayoutStore((s) => s.libraryRequest);
+  useEffect(() => {
+    if (!libraryRequest) return;
+    useLayoutStore.getState().clearLibraryRequest();
+    if (libraryRequest.kind === 'saveAs') setEditing({ kind: 'saveAs' });
+    else setError(libraryRequest.message);
+  }, [libraryRequest]);
   const importPicked = (files: FileList | null) => {
     const picked = [...(files ?? [])];
     if (importInput.current) importInput.current.value = '';
@@ -89,11 +104,9 @@ export function LibraryTab() {
             type="button"
             className="solid-button"
             disabled={!folderName}
-            onClick={() =>
-              runFileAction(async () => {
-                if (!(await save())) setEditing({ kind: 'saveAs' });
-              })
-            }
+            aria-keyshortcuts={commandKeys('S').aria}
+            title={`Shortcut: ${commandKeys('S').label}`}
+            onClick={saveWorking}
           >
             Save
           </button>
@@ -420,7 +433,12 @@ function NameForm(props: { label: string; initial: string; onSubmit(name: string
         e.preventDefault();
         if (name.trim()) props.onSubmit(name);
       }}
-      onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        // Only the form: the drawer stays open.
+        e.preventDefault();
+        props.onCancel();
+      }}
     >
       <input
         aria-label="Preset name"

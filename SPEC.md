@@ -368,7 +368,7 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
   - UI scale (75–200%)
   - show CC numbers
   - confirm before overwrite
-- **Layout:** resizable, scales proportionally from a minimum of about 900×600.
+- **Layout:** resizable, scales proportionally from a minimum of about 900×600. The whole layout zooms with the window, following the tighter of width and height: 100% at 1280×800, down to the minimum window (smaller windows scroll) and up to 200%. Browser zoom still applies on top.
 - **Knobs:**
   - vertical/horizontal drag, with ⇧ for fine adjustment
   - scroll wheel
@@ -392,7 +392,7 @@ Incoming MIDI is routed by MIDI channel, so a message can never match both featu
   | ⌘H | Hidden Options panel |
   | ? | Help |
 
-  The 1–6 keys set toggle positions. They never change a Swap dip.
+  The 1–6 keys set toggle positions. They never change a Swap dip. ⌘H moves focus to the Hidden Options panel (in a browser on macOS the system keeps ⌘H to hide the window). ⌘S with no Preset yet opens Save As. Command shortcuts are Ctrl on Windows and Linux. Escape closes the Data drawer.
 
 ---
 
